@@ -1,62 +1,194 @@
-# Tomato Live (Phase 1: foundation)
+# Tomato Live
+
+A backend foundation for a real-time food delivery platform built with **FastAPI, PostgreSQL, Redis, and Docker**.
+
+Tomato Live supports customer authentication, restaurant and menu management, order processing, payment simulation, rider assignment, and order tracking.
+
+## Tech Stack
+
+- **Backend:** Python, FastAPI
+- **Database:** PostgreSQL 16
+- **Cache & geolocation:** Redis 7
+- **ORM:** SQLAlchemy (async)
+- **Migrations:** Alembic
+- **Authentication:** JWT-based authentication and role-based access control
+- **Testing:** Pytest
+- **Containerization:** Docker and Docker Compose
 
 ## Architecture
-A modular monolith: `api` (HTTP only) -> `services` (business rules) -> `repositories` (queries) -> PostgreSQL.
-PostgreSQL is the source of truth. Redis will hold rider locations (GEO) and the ARQ queue.
-ARQ workers (Phase 2+) will reuse the same services. 50,000 orders/day averages about 0.6/s;
-peaks will be higher and need load testing.
 
-## Data model
-- users 1-N restaurants (owner); users 1-1 riders
-- users (customer) 1-N orders; restaurants 1-N orders; riders 1-N orders (nullable)
-- orders 1-N payments; orders 1-N rider_offers N-1 riders
+Tomato Live follows a modular backend architecture:
 
-Database guarantees: `active_orders <= capacity`; one accepted offer per order; one pending offer
-per order and rider; one payment row per provider payment id. Phase 2 must still update rider,
-order and offer in one transaction with row locks.
+- `app/api` — HTTP routes and request handling
+- `app/services` — Business logic
+- `app/models` — Database models
+- `app/schemas` — Request and response validation
+- `app/core` — Configuration, security, database and shared infrastructure
+- `app/workers` — Background processing
 
-## Setup (Windows PowerShell; needs Python 3.12+ and Docker Desktop)
+PostgreSQL is the primary source of truth. Redis supports rider geolocation and background processing.
+
+A separate rider assignment worker processes eligible orders asynchronously.
+
+## Implemented Features
+
+- Customer registration and login
+- JWT authentication
+- Role-based access control
+- Restaurant and menu APIs
+- Order creation and status management
+- Order cancellation rules
+- Payment simulation for development and testing
+- Payment security checks
+- Idempotent order creation
+- Rider location updates
+- Nearby rider assignment using Redis GEO
+- Rider availability and capacity checks
+- Background rider assignment worker
+- Order tracking endpoint
+- Health checks for API, database and Redis
+- Structured API error responses
+- Database migrations
+- Automated test suite
+
+## Order Lifecycle
+
+`pending_payment → placed → accepted → preparing → ready → picked_up → delivered`
+
+Cancellation is supported at eligible stages.
+
+## Local Setup
+
+### Requirements
+
+- Python 3.12+
+- Docker Desktop
+- Git
+
+### 1. Clone the repository
+
 ```powershell
+git clone https://github.com/prasadvishnu8528-coder/tomato-live.git
 cd tomato-live
+```
+
+### 2. Create virtual environment
+
+```powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+### 3. Configure environment
+
+```powershell
 Copy-Item .env.example .env
-.\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(48))"
+python -c "import secrets; print(secrets.token_urlsafe(48))"
 notepad .env
 ```
-In `.env`, paste the printed value into `JWT_SECRET_KEY`. Replace `change-me` everywhere with one
-password (letters and digits only, so URLs stay valid).
+
+Configure the generated JWT secret and database/Redis settings in `.env`.
+
+For local development, use the Docker Compose host ports:
+
+- PostgreSQL: `localhost:5433`
+- Redis: `localhost:6379`
+- API: `localhost:8001`
+
+Use the variable names and format defined in `.env.example`.
+
+### 4. Start the complete application
 
 ```powershell
-docker compose up -d --wait postgres redis
-.\.venv\Scripts\python.exe -m alembic upgrade head
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+docker compose --profile app up --build -d
 ```
-In a second window:
+
+Check the containers:
+
 ```powershell
-Invoke-RestMethod http://localhost:8000/health
-Start-Process http://localhost:8000/docs
-.\.venv\Scripts\python.exe -m pytest -v
+docker compose --profile app ps
 ```
-Tests wipe the `_test` database only.
 
-## Troubleshooting
-- Port 5432 already used (local PostgreSQL): change the compose mapping to `127.0.0.1:5433:5432`
-  and use port 5433 in both database URLs.
-- Test database missing, or password changed after first start: the Postgres volume keeps the old
-  setup. `docker compose down -v` resets it (deletes all local data).
+### 5. Verify the API
 
-## Full stack in Docker
-`docker compose --profile app up --build`
+```powershell
+Invoke-RestMethod http://localhost:8001/health
+```
 
-## Reserved routes (not implemented yet; names are fixed)
-- POST /api/orders
-- POST /api/orders/{id}/status
-- POST /api/riders/{id}/location
-- POST /api/riders/{id}/offers/{offerId}/accept
-- GET /api/orders/{id}
-- GET /api/orders/{id}/track
-- GET /api/riders/{id}/offers
-- POST /api/payments/webhook
-- POST /api/support/ask
-- POST /api/eval/actors (test endpoint)
+Open API documentation:
+
+```powershell
+Start-Process http://localhost:8001/docs
+```
+
+## Run Tests
+
+Activate the virtual environment and run:
+
+```powershell
+python -m pytest -v
+```
+
+The test configuration uses a separate test database. Tests should never be pointed at production data.
+
+## Docker Commands
+
+Start the full stack:
+
+```powershell
+docker compose --profile app up -d
+```
+
+View logs:
+
+```powershell
+docker compose --profile app logs -f
+```
+
+View rider worker logs:
+
+```powershell
+docker compose logs -f rider-worker
+```
+
+Stop containers:
+
+```powershell
+docker compose --profile app down
+```
+
+**Warning:** `docker compose down -v` also deletes Docker volumes, including local database data.
+
+## API Documentation
+
+FastAPI interactive documentation:
+
+`http://localhost:8001/docs`
+
+OpenAPI JSON:
+
+`http://localhost:8001/openapi.json`
+
+The API documentation is the source of truth for available endpoints and schemas.
+
+## Current Development Status
+
+The backend foundation, automated tests, Docker environment, and asynchronous rider assignment worker are implemented.
+
+The project is still under development. The following areas remain important before production deployment:
+
+- Real payment gateway integration and verified webhooks
+- Rider offer and acceptance workflow
+- Continuous real-time tracking using SSE or WebSockets
+- Production monitoring, logging and alerting
+- Database backup and recovery strategy
+- Deployment security and secrets management
+- Load and stress testing under realistic traffic
+- Production infrastructure and scaling validation
+
+**Note:** Passing automated tests does not by itself certify production readiness or a capacity of 50,000 orders per day.
+
+## License
+
+Add a license before distributing or reusing this project.
