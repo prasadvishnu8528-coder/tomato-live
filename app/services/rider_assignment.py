@@ -66,6 +66,7 @@ async def assign_nearest_rider(
                 Rider.active_orders < Rider.capacity,
             )
             .order_by(distance_order)
+            .limit(1)
             .with_for_update(skip_locked=True)
         )
 

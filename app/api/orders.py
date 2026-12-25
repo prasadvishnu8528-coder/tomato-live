@@ -1,28 +1,29 @@
-from sqlalchemy import select
-from redis.asyncio import Redis
-from fastapi import APIRouter, Depends, Header, Path
-from app.core.redis import get_redis
-from app.core.errors import AppError
-from app.models.enums import Role
-from app.schemas.rider_location import RiderLocationResponse
-from app.services.rider_location import get_rider_location
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Header, Path
+from redis.asyncio import Redis
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.core.errors import AppError, ErrorResponse
+
 from app.api.dependencies import CurrentUser
 from app.core.database import get_session
-from app.core.errors import ErrorResponse
+from app.core.errors import AppError, ErrorResponse
+from app.core.redis import get_redis
+from app.models.enums import Role
 from app.models.order import Order
 from app.models.order_item import OrderItem
-from app.schemas.order import OrderStatusResponse, OrderStatusUpdate
-from app.services.order_service import change_order_status
-from app.models.enums import Role
-from app.schemas.order import OrderCreate, OrderCreateResponse, OrderDetailResponse
-from app.services.order_service import create_order
-router = APIRouter(tags=["orders"])
+from app.schemas.order import (
+    OrderCreate,
+    OrderCreateResponse,
+    OrderDetailResponse,
+    OrderStatusResponse,
+    OrderStatusUpdate,
+)
+from app.schemas.rider_location import RiderLocationResponse
+from app.services.order_service import change_order_status, create_order
+from app.services.rider_location import get_rider_location
 
+router = APIRouter(tags=["orders"])
 
 @router.patch(
     "/orders/{order_id}/status",
