@@ -3,8 +3,9 @@
 Revision ID: 937c05705923
 Revises: 0001
 """
-from alembic import op
 import sqlalchemy as sa
+
+from alembic import op
 
 revision = '937c05705923'
 down_revision = '0001'

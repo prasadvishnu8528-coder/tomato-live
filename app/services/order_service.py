@@ -178,6 +178,9 @@ async def create_order(
 
     from sqlalchemy.exc import IntegrityError
 
+    # Read now: a rollback expires the object and it cannot be lazy-loaded.
+    customer_id = customer.id
+
     # Support both Pydantic models and SimpleNamespace test objects.
     if hasattr(payload, "model_dump"):
         request_data = payload.model_dump(mode="json")
@@ -206,7 +209,7 @@ async def create_order(
 
         existing_result = await session.execute(
             select(Order).where(
-                Order.customer_id == customer.id,
+                Order.customer_id == customer_id,
                 Order.idempotency_key == idempotency_key,
             )
         )
@@ -315,7 +318,7 @@ async def create_order(
         if idempotency_key is not None:
             existing_result = await session.execute(
                 select(Order).where(
-                    Order.customer_id == customer.id,
+                    Order.customer_id == customer_id,
                     Order.idempotency_key == idempotency_key,
                 )
             )

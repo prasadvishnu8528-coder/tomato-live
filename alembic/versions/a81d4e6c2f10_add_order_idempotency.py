@@ -1,7 +1,8 @@
 """add order idempotency"""
 
-from alembic import op
 import sqlalchemy as sa
+
+from alembic import op
 
 revision = "a81d4e6c2f10"
 down_revision = "937c05705923"

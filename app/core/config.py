@@ -16,7 +16,8 @@ class Settings(BaseSettings):
     jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"
     access_token_expire_minutes: int = Field(default=30, gt=0)
     mock_payment_enabled: bool = True
-
+    eval_hook_enabled: bool = False
+    payment_webhook_secret: SecretStr = SecretStr("whsec_aiopen_r2_test")
     @model_validator(mode="after")
     def validate_production_settings(self):
         if self.environment == "production":

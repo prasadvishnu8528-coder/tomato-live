@@ -854,7 +854,7 @@ async def test_rejected_offer_goes_to_next_available_rider(
                 delivery_address="Retry Test Address",
                 delivery_latitude=28.6100,
                 delivery_longitude=77.4100,
-                status=OrderStatus.PLACED,
+                status=OrderStatus.ACCEPTED,
             )
             session.add(order)
             await session.flush()
@@ -967,7 +967,7 @@ async def test_expired_offer_goes_to_next_available_rider(
                 delivery_address="Expiry Test Address",
                 delivery_latitude=28.6100,
                 delivery_longitude=77.4100,
-                status=OrderStatus.PLACED,
+                status=OrderStatus.ACCEPTED,
             )
             session.add(order)
             await session.flush()

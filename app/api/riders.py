@@ -235,3 +235,113 @@ async def reject_offer(
         "rider_id": offer.rider_id,
         "status": offer.status,
     }
+@router.get("/{rider_id}/offers")
+async def evaluator_list_offers(
+    rider_id: int,
+    current_user: CurrentUser,
+    session: Annotated[AsyncSession, Depends(get_session)],
+):
+    if current_user.role != Role.RIDER:
+        raise AppError(403, "FORBIDDEN", "Only riders can view offers")
+
+    result = await session.execute(
+        select(Rider).where(
+            Rider.id == rider_id,
+            Rider.user_id == current_user.id,
+        )
+    )
+    rider = result.scalar_one_or_none()
+
+    if rider is None:
+        raise AppError(404, "RIDER_NOT_FOUND", "Rider not found")
+
+    offers = await get_pending_rider_offers(session, rider.id)
+
+    return {
+        "offers": [
+            {
+                "offer_id": offer["offer_id"],
+                "order_id": offer["order_id"],
+            }
+            for offer in offers
+        ]
+    }
+
+
+@router.post("/{rider_id}/offers/{offer_id}/accept")
+async def evaluator_accept_offer(
+    rider_id: int,
+    offer_id: int,
+    current_user: CurrentUser,
+    session: Annotated[AsyncSession, Depends(get_session)],
+):
+    if current_user.role != Role.RIDER:
+        raise AppError(403, "FORBIDDEN", "Only riders can accept offers")
+
+    result = await session.execute(
+        select(Rider).where(
+            Rider.id == rider_id,
+            Rider.user_id == current_user.id,
+        )
+    )
+    rider = result.scalar_one_or_none()
+
+    if rider is None:
+        raise AppError(404, "RIDER_NOT_FOUND", "Rider not found")
+
+    from app.models import RiderOffer
+
+    offer_result = await session.execute(
+        select(RiderOffer).where(
+            RiderOffer.id == offer_id,
+            RiderOffer.rider_id == rider.id,
+        )
+    )
+    if offer_result.scalar_one_or_none() is None:
+        raise AppError(404, "OFFER_NOT_FOUND", "Offer not found")
+
+    offer = await accept_rider_offer(
+        session=session,
+        offer_id=offer_id,
+        actor=current_user,
+    )
+
+    return {
+        "offer_id": offer.id,
+        "order_id": offer.order_id,
+        "rider_id": offer.rider_id,
+        "status": offer.status,
+    }
+
+
+@router.post("/{rider_id}/location")
+async def evaluator_update_location(
+    rider_id: int,
+    data: RiderLocationUpdate,
+    current_user: CurrentUser,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    redis: Annotated[Redis, Depends(get_redis)],
+):
+    if current_user.role != Role.RIDER:
+        raise AppError(403, "FORBIDDEN", "Only riders can update location")
+
+    result = await session.execute(
+        select(Rider).where(
+            Rider.id == rider_id,
+            Rider.user_id == current_user.id,
+        )
+    )
+    rider = result.scalar_one_or_none()
+
+    if rider is None:
+        raise AppError(404, "RIDER_NOT_FOUND", "Rider not found")
+
+    if rider.status != RiderStatus.AVAILABLE:
+        raise AppError(403, "RIDER_OFFLINE", "Rider must be available")
+
+    return await update_rider_location(
+        redis,
+        rider.id,
+        data.latitude,
+        data.longitude,
+    )

@@ -1,4 +1,5 @@
 
+import logging
 from datetime import UTC, datetime, timedelta
 
 from redis.asyncio import Redis
@@ -21,8 +22,14 @@ from app.schemas.rider import RiderPendingOfferResponse
 from app.services.notification_service import publish_rider_notification
 from app.services.rider_location import find_nearby_riders
 
-OFFER_TTL_SECONDS = 30
+logger = logging.getLogger(__name__)
 
+OFFER_TTL_SECONDS = 30
+RIDER_ASSIGNABLE_ORDER_STATUSES = {
+    OrderStatus.ACCEPTED,
+    OrderStatus.PREPARING,
+    OrderStatus.READY,
+}
 
 async def create_next_rider_offer(
     session: AsyncSession,
@@ -46,7 +53,7 @@ async def create_next_rider_offer(
 
         order, restaurant = row
 
-        if order.status != OrderStatus.PLACED or order.rider_id is not None:
+        if order.status not in RIDER_ASSIGNABLE_ORDER_STATUSES or order.rider_id is not None:
             await session.rollback()
             return None
 
@@ -133,21 +140,25 @@ async def create_next_rider_offer(
         await session.commit()
         await session.refresh(offer)
 
-        # Notify rider only after the offer is committed.
-        await publish_rider_notification(
-            redis,
-            rider.id,
-            {
-                "type": "new_offer",
-                "offer_id": offer.id,
-                "order_id": order.id,
-                "expires_at": offer.expires_at.isoformat(),
-                "expires_in_seconds": OFFER_TTL_SECONDS,
-                "total_amount_paise": order.total_amount_paise,
-                "delivery_address": order.delivery_address,
-                "restaurant_name": restaurant.name,
-            },
-        )
+        # Notify rider only after the offer is committed. A failed push must
+        # not undo it: the rider can still poll /offers/pending.
+        try:
+            await publish_rider_notification(
+                redis,
+                rider.id,
+                {
+                    "type": "new_offer",
+                    "offer_id": offer.id,
+                    "order_id": order.id,
+                    "expires_at": offer.expires_at.isoformat(),
+                    "expires_in_seconds": OFFER_TTL_SECONDS,
+                    "total_amount_paise": order.total_amount_paise,
+                    "delivery_address": order.delivery_address,
+                    "restaurant_name": restaurant.name,
+                },
+            )
+        except Exception:
+            logger.exception("Could not publish offer %s", offer.id)
 
         return offer
 
@@ -216,7 +227,7 @@ async def accept_rider_offer(
             await session.commit()
             raise AppError(409, "OFFER_EXPIRED", "This rider offer has expired")
 
-        if order.status != OrderStatus.PLACED or order.rider_id is not None:
+        if order.status not in RIDER_ASSIGNABLE_ORDER_STATUSES or order.rider_id is not None:
             offer.status = OfferStatus.EXPIRED
             await session.commit()
             raise AppError(
@@ -229,6 +240,9 @@ async def accept_rider_offer(
             select(Rider)
             .where(Rider.id == rider.id)
             .with_for_update()
+            # The rider was already read above without a lock. Without this,
+            # SQLAlchemy keeps those stale values and can overbook the rider.
+            .execution_options(populate_existing=True)
         )
         rider = rider_result.scalar_one_or_none()
 
@@ -350,7 +364,7 @@ async def get_pending_rider_offers(
             RiderOffer.rider_id == rider_id,
             RiderOffer.status == OfferStatus.PENDING,
             RiderOffer.expires_at > now,
-            Order.status == OrderStatus.PLACED,
+            Order.status.in_(RIDER_ASSIGNABLE_ORDER_STATUSES),
             Order.rider_id.is_(None),
         )
         .order_by(RiderOffer.expires_at.asc())

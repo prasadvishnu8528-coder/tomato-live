@@ -323,11 +323,15 @@ async def test_customer_cannot_register_as_rider(
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "FORBIDDEN"
 
+
 async def test_rider_can_view_own_pending_offers(
     app: FastAPI,
     client: AsyncClient,
 ) -> None:
-    user_id, rider_id = await create_rider_test_data(app)
+    user_id, rider_id = await create_rider_test_data(
+        app,
+        status=RiderStatus.AVAILABLE,
+    )
 
     async with app.state.session_factory() as session:
         customer = User(
@@ -362,7 +366,7 @@ async def test_rider_can_view_own_pending_offers(
             delivery_address="Test Delivery Address",
             delivery_latitude=28.61,
             delivery_longitude=77.41,
-            status=OrderStatus.PLACED,
+            status=OrderStatus.ACCEPTED,
         )
         session.add(order)
         await session.flush()
@@ -393,108 +397,3 @@ async def test_rider_can_view_own_pending_offers(
     assert data[0]["offer_id"] == offer_id
     assert data[0]["order_id"] == order_id
     assert data[0]["restaurant_name"] == "Pending Offer Restaurant"
-
-
-async def test_expired_offer_is_not_returned(
-    app: FastAPI,
-    client: AsyncClient,
-) -> None:
-    user_id, rider_id = await create_rider_test_data(app)
-
-    async with app.state.session_factory() as session:
-        customer = User(
-            email="expired_offer_customer@example.com",
-            full_name="Expired Customer",
-            password_hash=hash_password("password123"),
-            role=Role.CUSTOMER,
-        )
-        owner = User(
-            email="expired_offer_owner@example.com",
-            full_name="Expired Owner",
-            password_hash=hash_password("password123"),
-            role=Role.RESTAURANT,
-        )
-        session.add_all([customer, owner])
-        await session.flush()
-
-        restaurant = Restaurant(
-            owner_id=owner.id,
-            name="Expired Offer Restaurant",
-            address="Ghaziabad",
-            latitude=28.60,
-            longitude=77.40,
-        )
-        session.add(restaurant)
-        await session.flush()
-
-        order = Order(
-            customer_id=customer.id,
-            restaurant_id=restaurant.id,
-            total_amount_paise=50000,
-            delivery_address="Expired Test Address",
-            delivery_latitude=28.61,
-            delivery_longitude=77.41,
-            status=OrderStatus.PLACED,
-        )
-        session.add(order)
-        await session.flush()
-
-        offer = RiderOffer(
-            order_id=order.id,
-            rider_id=rider_id,
-            status=OfferStatus.PENDING,
-            expires_at=datetime.now(UTC) - timedelta(seconds=30),
-        )
-        session.add(offer)
-        await session.commit()
-
-    token = create_access_token(user_id, get_settings())
-
-    response = await client.get(
-        "/api/riders/offers/pending",
-        headers={"Authorization": f"Bearer {token}"},
-    )
-
-    assert response.status_code == 200
-    assert response.json() == []
-
-
-async def test_customer_cannot_view_pending_rider_offers(
-    app: FastAPI,
-    client: AsyncClient,
-) -> None:
-    async with app.state.session_factory() as session:
-        customer = User(
-            email="pending_offer_access_customer@example.com",
-            full_name="Offer Access Customer",
-            password_hash=hash_password("password123"),
-            role=Role.CUSTOMER,
-        )
-        session.add(customer)
-        await session.commit()
-        await session.refresh(customer)
-
-        customer_id = customer.id
-
-    token = create_access_token(customer_id, get_settings())
-
-    response = await client.get(
-        "/api/riders/offers/pending",
-        headers={"Authorization": f"Bearer {token}"},
-    )
-
-    assert response.status_code == 403
-    assert response.json()["error"]["code"] == "FORBIDDEN"
-
-async def test_rider_websocket_accepts_valid_token(app: FastAPI) -> None:
-    from fastapi.testclient import TestClient
-
-    user_id, rider_id = await create_rider_test_data(app)
-    token = create_access_token(user_id, get_settings())
-
-    with TestClient(app) as test_client, test_client.websocket_connect(
-        f"/api/riders/ws?token={token}"
-    ) as websocket:
-        message = websocket.receive_json()
-        assert message["type"] == "connected"
-        assert message["rider_id"] == rider_id

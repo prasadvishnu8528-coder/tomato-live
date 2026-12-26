@@ -9,7 +9,7 @@ from app.api.dependencies import CurrentUser
 from app.core.database import get_session
 from app.core.errors import AppError, ErrorResponse
 from app.core.redis import get_redis
-from app.models.enums import Role
+from app.models.enums import OrderStatus, Role
 from app.models.order import Order
 from app.models.order_item import OrderItem
 from app.schemas.order import (
@@ -25,7 +25,7 @@ from app.services.rider_location import get_rider_location
 
 router = APIRouter(tags=["orders"])
 
-
+@router.post("/{order_id}/status")
 @router.patch(
     "/orders/{order_id}/status",
     response_model=OrderStatusResponse,
@@ -146,7 +146,7 @@ async def get_order_details(
         ],
     }
 
-
+@router.get("/{order_id}/track")
 @router.get(
     "/orders/{order_id}/tracking",
     response_model=RiderLocationResponse,
@@ -178,6 +178,10 @@ async def track_order_rider(
             "ORDER_NOT_FOUND",
             "Order not found",
         )
+
+    if order.status in {OrderStatus.DELIVERED, OrderStatus.CANCELLED}:
+        # The rider may now be on someone else's delivery.
+        raise AppError(409, "TRACKING_ENDED", "Tracking has ended for this order")
 
     if order.rider_id is None:
         raise AppError(

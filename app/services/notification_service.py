@@ -2,11 +2,19 @@ import asyncio
 import json
 import logging
 
-from fastapi import WebSocket, WebSocketDisconnect
+from fastapi import WebSocket
 
 logger = logging.getLogger(__name__)
 
 RIDER_NOTIFICATION_CHANNEL = "rider:notifications"
+SEND_TIMEOUT_SECONDS = 5
+
+
+async def _close_quietly(websocket: WebSocket, code: int) -> None:
+    try:
+        await asyncio.wait_for(websocket.close(code=code), SEND_TIMEOUT_SECONDS)
+    except Exception:
+        logger.warning("Could not close a rider WebSocket", exc_info=True)
 
 
 class RiderNotificationManager:
@@ -21,13 +29,7 @@ class RiderNotificationManager:
             old_connection = self.connections.get(rider_id)
 
             if old_connection is not None:
-                try:
-                    await old_connection.close(code=4001)
-                except (RuntimeError, WebSocketDisconnect):
-                    logger.warning(
-                        "Could not close previous connection for rider %s",
-                        rider_id,
-                    )
+                await _close_quietly(old_connection, 4001)
 
             self.connections[rider_id] = websocket
 
@@ -51,15 +53,21 @@ class RiderNotificationManager:
         if websocket is None:
             return False
 
+        # One slow or broken socket must not stall the shared listener.
         try:
-            await websocket.send_json(message)
+            await asyncio.wait_for(
+                websocket.send_json(message), SEND_TIMEOUT_SECONDS
+            )
             return True
-        except (RuntimeError, WebSocketDisconnect):
+        except Exception:
             logger.warning(
                 "WebSocket unavailable for rider %s",
                 rider_id,
+                exc_info=True,
             )
             await self.disconnect(rider_id, websocket)
+            # Close it so that the client notices and reconnects.
+            await _close_quietly(websocket, 1011)
             return False
 
 

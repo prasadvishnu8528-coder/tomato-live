@@ -9,6 +9,11 @@ htmlcov/
 .ruff_cache/
 *.py[cod]
 *.db
+venv/
+env/
+.env.*
+!.env.example
+rider_simulator.py
 -r requirements.txt
 
 pytest==9.2.0
