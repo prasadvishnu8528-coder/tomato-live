@@ -5,7 +5,7 @@ import pytest
 from fastapi import FastAPI
 
 from app.models import Order, Restaurant, Rider, User
-from app.models.enums import OrderStatus, RiderStatus, Role
+from app.models.enums import OfferStatus, OrderStatus, RiderStatus, Role
 from app.services.rider_assignment import assign_nearest_rider
 from app.services.rider_location import update_rider_location
 
@@ -790,3 +790,221 @@ async def test_concurrent_assignment_does_not_increment_capacity_twice(
         )
 
 
+from app.services.rider_offer_service import (
+    create_next_rider_offer,
+    reject_rider_offer,
+)
+
+
+@pytest.mark.asyncio
+async def test_rejected_offer_goes_to_next_available_rider(
+    app: FastAPI,
+) -> None:
+    redis = app.state.redis
+
+    await redis.delete(
+        "riders:locations",
+        "riders:location_updated_at",
+    )
+
+    try:
+        async with app.state.session_factory() as session:
+            customer = make_user("retry_customer", Role.CUSTOMER)
+            owner = make_user("retry_owner", Role.RESTAURANT)
+            rider_user_1 = make_user("retry_rider1", Role.RIDER)
+            rider_user_2 = make_user("retry_rider2", Role.RIDER)
+
+            session.add_all([
+                customer,
+                owner,
+                rider_user_1,
+                rider_user_2,
+            ])
+            await session.flush()
+
+            restaurant = Restaurant(
+                owner_id=owner.id,
+                name="Retry Test Restaurant",
+                address="Ghaziabad",
+                latitude=28.6000,
+                longitude=77.4000,
+            )
+            session.add(restaurant)
+            await session.flush()
+
+            rider_1 = Rider(
+                user_id=rider_user_1.id,
+                status=RiderStatus.AVAILABLE,
+                capacity=1,
+                active_orders=0,
+            )
+            rider_2 = Rider(
+                user_id=rider_user_2.id,
+                status=RiderStatus.AVAILABLE,
+                capacity=1,
+                active_orders=0,
+            )
+            session.add_all([rider_1, rider_2])
+            await session.flush()
+
+            order = Order(
+                customer_id=customer.id,
+                restaurant_id=restaurant.id,
+                total_amount_paise=50000,
+                delivery_address="Retry Test Address",
+                delivery_latitude=28.6100,
+                delivery_longitude=77.4100,
+                status=OrderStatus.PLACED,
+            )
+            session.add(order)
+            await session.flush()
+
+            order_id = order.id
+            rider_1_id = rider_1.id
+            rider_2_id = rider_2.id
+
+            await update_rider_location(
+                redis,
+                rider_1_id,
+                latitude=28.6001,
+                longitude=77.4001,
+            )
+            await update_rider_location(
+                redis,
+                rider_2_id,
+                latitude=28.6010,
+                longitude=77.4010,
+            )
+
+            first_offer = await create_next_rider_offer(
+                session,
+                redis,
+                order_id,
+            )
+
+            assert first_offer is not None
+            assert first_offer.rider_id == rider_1_id
+
+            rejected_offer = await reject_rider_offer(
+                session,
+                first_offer.id,
+                rider_user_1,
+            )
+
+            assert rejected_offer.status == OfferStatus.REJECTED
+
+            second_offer = await create_next_rider_offer(
+                session,
+                redis,
+                order_id,
+            )
+
+            assert second_offer is not None
+            assert second_offer.rider_id == rider_2_id
+            assert second_offer.rider_id != first_offer.rider_id
+
+    finally:
+        await redis.delete(
+            "riders:locations",
+            "riders:location_updated_at",
+        )
+
+@pytest.mark.asyncio
+async def test_expired_offer_goes_to_next_available_rider(
+    app: FastAPI,
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.models.enums import OfferStatus
+    from app.services.rider_offer_service import create_next_rider_offer
+
+    redis = app.state.redis
+
+    await redis.delete(
+        "riders:locations",
+        "riders:location_updated_at",
+    )
+
+    try:
+        async with app.state.session_factory() as session:
+            customer = make_user("expiry_customer", Role.CUSTOMER)
+            owner = make_user("expiry_owner", Role.RESTAURANT)
+            user1 = make_user("expiry_rider1", Role.RIDER)
+            user2 = make_user("expiry_rider2", Role.RIDER)
+
+            session.add_all([customer, owner, user1, user2])
+            await session.flush()
+
+            restaurant = Restaurant(
+                owner_id=owner.id,
+                name="Expiry Test Restaurant",
+                address="Ghaziabad",
+                latitude=28.6000,
+                longitude=77.4000,
+            )
+            session.add(restaurant)
+            await session.flush()
+
+            rider1 = Rider(
+                user_id=user1.id,
+                status=RiderStatus.AVAILABLE,
+                capacity=1,
+                active_orders=0,
+            )
+            rider2 = Rider(
+                user_id=user2.id,
+                status=RiderStatus.AVAILABLE,
+                capacity=1,
+                active_orders=0,
+            )
+            session.add_all([rider1, rider2])
+            await session.flush()
+
+            order = Order(
+                customer_id=customer.id,
+                restaurant_id=restaurant.id,
+                total_amount_paise=50000,
+                delivery_address="Expiry Test Address",
+                delivery_latitude=28.6100,
+                delivery_longitude=77.4100,
+                status=OrderStatus.PLACED,
+            )
+            session.add(order)
+            await session.flush()
+
+            order_id = order.id
+            rider1_id = rider1.id
+            rider2_id = rider2.id
+
+            await update_rider_location(
+                redis, rider1_id, 28.6001, 77.4001
+            )
+            await update_rider_location(
+                redis, rider2_id, 28.6010, 77.4010
+            )
+
+            first_offer = await create_next_rider_offer(
+                session, redis, order_id
+            )
+
+            assert first_offer is not None
+            assert first_offer.rider_id == rider1_id
+
+            first_offer.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+            await session.commit()
+
+            second_offer = await create_next_rider_offer(
+                session, redis, order_id
+            )
+
+            assert second_offer is not None
+            assert second_offer.rider_id == rider2_id
+
+            await session.refresh(first_offer)
+            assert first_offer.status == OfferStatus.EXPIRED
+
+    finally:
+        await redis.delete(
+            "riders:locations",
+            "riders:location_updated_at",
+        )
