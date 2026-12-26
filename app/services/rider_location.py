@@ -2,7 +2,6 @@ import time
 
 from redis.asyncio import Redis
 
-
 RIDER_LOCATIONS_KEY = "riders:locations"
 RIDER_LOCATION_TIMESTAMPS_KEY = "riders:location_updated_at"
 
@@ -63,7 +62,6 @@ async def get_rider_location(redis: Redis, rider_id: int):
     }
 
 
-
 async def find_nearby_riders(
     redis: Redis,
     latitude: float,
@@ -105,9 +103,11 @@ async def find_nearby_riders(
         if now - updated_at > LOCATION_MAX_AGE_SECONDS:
             continue
 
-        nearby_riders.append({
-            "rider_id": int(rider_id),
-            "distance_km": float(distance),
-        })
+        nearby_riders.append(
+            {
+                "rider_id": int(rider_id),
+                "distance_km": float(distance),
+            }
+        )
 
     return nearby_riders

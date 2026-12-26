@@ -16,11 +16,21 @@ def verify_password(password: str, password_hash: str) -> bool:
     return _hasher.verify(password, password_hash)
 
 
-def create_access_token(user_id: int, settings: Settings, expires_in: timedelta | None = None) -> str:
+def create_access_token(
+    user_id: int, settings: Settings, expires_in: timedelta | None = None
+) -> str:
     now = datetime.now(UTC)
-    lifetime = expires_in if expires_in is not None else timedelta(minutes=settings.access_token_expire_minutes)
+    lifetime = (
+        expires_in
+        if expires_in is not None
+        else timedelta(minutes=settings.access_token_expire_minutes)
+    )
     payload = {"sub": str(user_id), "iat": now, "exp": now + lifetime}
-    return jwt.encode(payload, settings.jwt_secret_key.get_secret_value(), algorithm=settings.jwt_algorithm)
+    return jwt.encode(
+        payload,
+        settings.jwt_secret_key.get_secret_value(),
+        algorithm=settings.jwt_algorithm,
+    )
 
 
 def decode_access_token(token: str, settings: Settings) -> int:

@@ -1,6 +1,4 @@
-
 import asyncio
-from asyncio import events, timeout
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -98,15 +96,15 @@ async def test_run_worker_assigns_orders_and_shuts_down(monkeypatch):
     )
     monkeypatch.setattr(worker, "create_redis", lambda url: redis)
 
-    assign = AsyncMock(side_effect=[7, None])
-    monkeypatch.setattr(worker, "assign_nearest_rider", assign)
-
+    offer = SimpleNamespace(id=1, rider_id=7)
+    assign = AsyncMock(side_effect=[offer, None])
+    monkeypatch.setattr(worker, "create_next_rider_offer", assign)
     original_wait_for = asyncio.wait_for
 
     async def fake_wait_for(awaitable, timeout):
         if timeout == worker.POLL_INTERVAL_SECONDS:
             # Stop after the first polling cycle.
-            raise asyncio.TimeoutError
+            raise TimeoutError
 
         return await original_wait_for(awaitable, timeout=timeout)
 
@@ -140,20 +138,12 @@ async def test_run_worker_assigns_orders_and_shuts_down(monkeypatch):
         if timeout == worker.POLL_INTERVAL_SECONDS:
             # Find the worker's stop event and signal it.
             # Raising TimeoutError lets the loop continue to its condition.
-            raise asyncio.TimeoutError
+            raise TimeoutError
         return await original_wait_for(awaitable, timeout=timeout)
 
     monkeypatch.setattr(worker.asyncio, "wait_for", stopping_wait_for)
 
     # Ensure the worker stops after processing the batch.
-    original_assign = worker.assign_nearest_rider
-
-    async def assign_and_stop(*args, **kwargs):
-        result = await original_assign(*args, **kwargs)
-        return result
-
-    monkeypatch.setattr(worker, "assign_nearest_rider", assign_and_stop)
-
     # Use a controlled stop event.
     events = []
 
@@ -164,16 +154,12 @@ async def test_run_worker_assigns_orders_and_shuts_down(monkeypatch):
 
     monkeypatch.setattr(worker.asyncio, "Event", ControlledEvent)
 
-    
-    
     async def controlled_wait_for(awaitable, timeout):
         if timeout == worker.POLL_INTERVAL_SECONDS:
             events[0].set()
             return await original_wait_for(awaitable, timeout=timeout)
 
         return await original_wait_for(awaitable, timeout=timeout)
-
-
 
     monkeypatch.setattr(worker.asyncio, "wait_for", controlled_wait_for)
 

@@ -1,25 +1,28 @@
-from redis.asyncio import Redis
-from app.core.redis import get_redis
-from app.schemas.rider_location import (
-    RiderLocationUpdate,
-    RiderLocationUpdateResponse,
-)
-from app.services.rider_location import (
-    update_rider_location,
-    get_rider_location,
-)
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
+from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import CurrentUser
 from app.core.database import get_session
 from app.core.errors import AppError
-from app.models.enums import Role, RiderStatus
+from app.core.redis import get_redis
+from app.models.enums import RiderStatus, Role
 from app.models.rider import Rider
 from app.schemas.rider import RiderResponse
+from app.schemas.rider_location import (
+    RiderLocationUpdate,
+    RiderLocationUpdateResponse,
+)
+from app.services.rider_location import (
+    update_rider_location,
+)
+from app.services.rider_offer_service import (
+    accept_rider_offer,
+    reject_rider_offer,
+)
 
 router = APIRouter(prefix="/riders", tags=["riders"])
 
@@ -69,9 +72,7 @@ async def update_availability(
     if rider is None:
         raise AppError(404, "RIDER_NOT_FOUND", "Rider not registered")
 
-    rider.status = (
-        RiderStatus.AVAILABLE if is_available else RiderStatus.OFFLINE
-    )
+    rider.status = RiderStatus.AVAILABLE if is_available else RiderStatus.OFFLINE
 
     await session.commit()
     await session.refresh(rider)
@@ -80,6 +81,7 @@ async def update_availability(
         "rider_id": rider.id,
         "status": rider.status,
     }
+
 
 @router.put("/location", response_model=RiderLocationUpdateResponse)
 async def update_location(
@@ -110,3 +112,41 @@ async def update_location(
     )
 
 
+@router.post("/offers/{offer_id}/accept")
+async def accept_offer(
+    offer_id: int,
+    current_user: CurrentUser,
+    session: Annotated[AsyncSession, Depends(get_session)],
+):
+    offer = await accept_rider_offer(
+        session=session,
+        offer_id=offer_id,
+        actor=current_user,
+    )
+
+    return {
+        "offer_id": offer.id,
+        "order_id": offer.order_id,
+        "rider_id": offer.rider_id,
+        "status": offer.status,
+    }
+
+
+@router.post("/offers/{offer_id}/reject")
+async def reject_offer(
+    offer_id: int,
+    current_user: CurrentUser,
+    session: Annotated[AsyncSession, Depends(get_session)],
+):
+    offer = await reject_rider_offer(
+        session=session,
+        offer_id=offer_id,
+        actor=current_user,
+    )
+
+    return {
+        "offer_id": offer.id,
+        "order_id": offer.order_id,
+        "rider_id": offer.rider_id,
+        "status": offer.status,
+    }

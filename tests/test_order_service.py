@@ -1,13 +1,11 @@
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from unittest.mock import AsyncMock, MagicMock
-from types import SimpleNamespace
-from app.models import MenuItem, Order, Restaurant, Rider, User
-from app.models import MenuItem, Order, Restaurant, User
-from app.services.order_service import create_order, change_order_status
+
 from app.core.errors import AppError
-from app.models import MenuItem, Restaurant, User
-from app.models.enums import Role, OrderStatus
+from app.models import MenuItem, Order, Restaurant, Rider, User
+from app.models.enums import OrderStatus, Role
 from app.schemas.order import OrderCreate
 from app.services.order_service import change_order_status, create_order
 
@@ -173,7 +171,6 @@ async def test_create_order_rejects_duplicate_menu_items(app):
         assert exc.value.code == "DUPLICATE_MENU_ITEMS"
 
 
-
 @pytest.mark.asyncio
 async def test_create_order_rejects_unavailable_menu_item(app):
     async with app.state.session_factory() as session:
@@ -227,7 +224,8 @@ async def test_create_order_rejects_unavailable_menu_item(app):
 
         assert exc.value.status_code == 422
         assert exc.value.code == "INVALID_MENU_ITEM"
- 
+
+
 @pytest.mark.asyncio
 async def test_create_order_rejects_item_from_another_restaurant(app):
     async with app.state.session_factory() as session:
@@ -290,7 +288,8 @@ async def test_create_order_rejects_item_from_another_restaurant(app):
 
         assert exc.value.status_code == 422
         assert exc.value.code == "INVALID_MENU_ITEM"
-  
+
+
 @pytest.mark.asyncio
 async def test_change_order_status_fails_when_order_not_found(app):
     async with app.state.session_factory() as session:
@@ -373,6 +372,7 @@ async def test_customer_cannot_change_another_customers_order(app):
         assert exc.value.status_code == 403
         assert exc.value.code == "FORBIDDEN"
 
+
 @pytest.mark.asyncio
 async def test_customer_cannot_change_order_to_accepted(app):
     async with app.state.session_factory() as session:
@@ -425,7 +425,7 @@ async def test_customer_cannot_change_order_to_accepted(app):
         assert exc.value.status_code == 403
         assert exc.value.code == "FORBIDDEN"
 
-    
+
 @pytest.mark.asyncio
 async def test_customer_cannot_cancel_accepted_order(app):
     async with app.state.session_factory() as session:
@@ -538,7 +538,7 @@ async def test_restaurant_owner_cannot_update_another_restaurants_order(app):
         assert exc.value.status_code == 403
         assert exc.value.code == "FORBIDDEN"
 
-    
+
 @pytest.mark.asyncio
 async def test_restaurant_cannot_mark_order_as_picked_up(app):
     async with app.state.session_factory() as session:
@@ -591,7 +591,7 @@ async def test_restaurant_cannot_mark_order_as_picked_up(app):
         assert exc.value.status_code == 403
         assert exc.value.code == "FORBIDDEN"
 
-    
+
 @pytest.mark.asyncio
 async def test_rider_cannot_update_another_riders_order(app):
     async with app.state.session_factory() as session:
@@ -620,12 +620,14 @@ async def test_rider_cannot_update_another_riders_order(app):
             role=Role.RIDER,
         )
 
-        session.add_all([
-            customer,
-            restaurant_owner,
-            assigned_rider_user,
-            other_rider_user,
-        ])
+        session.add_all(
+            [
+                customer,
+                restaurant_owner,
+                assigned_rider_user,
+                other_rider_user,
+            ]
+        )
         await session.flush()
 
         restaurant = Restaurant(
@@ -668,7 +670,7 @@ async def test_rider_cannot_update_another_riders_order(app):
         assert exc.value.status_code == 403
         assert exc.value.code == "FORBIDDEN"
 
-    
+
 @pytest.mark.asyncio
 async def test_rider_cannot_accept_order(app):
     async with app.state.session_factory() as session:
@@ -732,8 +734,7 @@ async def test_rider_cannot_accept_order(app):
         assert exc.value.status_code == 403
         assert exc.value.code == "FORBIDDEN"
 
-    
-    
+
 @pytest.mark.asyncio
 async def test_unsupported_role_cannot_change_order_status(app):
     async with app.state.session_factory() as session:
@@ -791,7 +792,7 @@ async def test_unsupported_role_cannot_change_order_status(app):
         assert exc.value.status_code == 403
         assert exc.value.code == "FORBIDDEN"
 
-    
+
 @pytest.mark.asyncio
 async def test_change_order_status_rejects_invalid_transition(app):
     async with app.state.session_factory() as session:
@@ -851,7 +852,7 @@ async def test_change_order_status_rejects_invalid_transition(app):
         assert exc.value.status_code == 409
         assert exc.value.code == "INVALID_ORDER_TRANSITION"
 
-    
+
 @pytest.mark.asyncio
 async def test_customer_can_cancel_pending_order(app):
     async with app.state.session_factory() as session:
@@ -904,7 +905,7 @@ async def test_customer_can_cancel_pending_order(app):
         assert updated_order.status == OrderStatus.CANCELLED
         assert updated_order.id == order.id
 
-    
+
 @pytest.mark.asyncio
 async def test_admin_can_update_order_status(app):
     async with app.state.session_factory() as session:
@@ -1015,6 +1016,7 @@ async def test_restaurant_owner_can_accept_order(app):
         )
 
         assert updated_order.status == OrderStatus.ACCEPTED
+
 
 @pytest.mark.asyncio
 async def test_rider_can_deliver_order_and_release_capacity(app):
@@ -1155,7 +1157,7 @@ async def test_customer_cancellation_releases_rider_capacity(app):
         assert updated_order.status == OrderStatus.CANCELLED
         assert rider.active_orders == 0
 
-    
+
 @pytest.mark.asyncio
 async def test_change_order_status_fails_when_assigned_rider_missing():
     order = SimpleNamespace(
@@ -1240,7 +1242,6 @@ async def test_change_order_status_fails_when_rider_capacity_is_inconsistent():
     assert exc.value.code == "RIDER_CAPACITY_INCONSISTENT"
     session.rollback.assert_awaited_once()
 
-    
 
 @pytest.mark.asyncio
 async def test_create_order_rolls_back_when_flush_fails():
@@ -1263,9 +1264,7 @@ async def test_create_order_rolls_back_when_flush_fails():
 
     session = AsyncMock()
     session.add = MagicMock()
-    session.execute = AsyncMock(
-        side_effect=[restaurant_result, menu_result]
-    )
+    session.execute = AsyncMock(side_effect=[restaurant_result, menu_result])
     session.flush.side_effect = RuntimeError("Database flush failed")
 
     payload = SimpleNamespace(
@@ -1286,7 +1285,6 @@ async def test_create_order_rolls_back_when_flush_fails():
         )
 
     session.rollback.assert_awaited_once()
-
 
 
 @pytest.mark.asyncio
@@ -1314,4 +1312,3 @@ async def test_create_order_fails_when_restaurant_not_found(app):
 
         assert exc.value.status_code == 404
         assert exc.value.code == "RESTAURANT_NOT_FOUND"
-

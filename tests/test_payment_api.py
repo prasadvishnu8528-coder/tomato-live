@@ -1,3 +1,4 @@
+
 from fastapi import FastAPI
 from httpx import AsyncClient
 
@@ -57,7 +58,7 @@ async def test_customer_can_initiate_payment(
     app: FastAPI,
     client: AsyncClient,
 ) -> None:
-    customer_id, owner_id, order_id = await create_payment_test_data(app)
+    customer_id, _, order_id = await create_payment_test_data(app)
 
     token = create_access_token(customer_id, get_settings())
 
@@ -76,7 +77,7 @@ async def test_customer_can_simulate_payment_success(
     app: FastAPI,
     client: AsyncClient,
 ) -> None:
-    customer_id, owner_id, order_id = await create_payment_test_data(app)
+    customer_id, _, order_id = await create_payment_test_data(app)
 
     token = create_access_token(customer_id, get_settings())
     headers = {"Authorization": f"Bearer {token}"}
@@ -117,7 +118,7 @@ async def test_restaurant_owner_cannot_initiate_payment(
     app: FastAPI,
     client: AsyncClient,
 ) -> None:
-    customer_id, owner_id, order_id = await create_payment_test_data(app)
+    _, owner_id, order_id = await create_payment_test_data(app)
 
     token = create_access_token(owner_id, get_settings())
 
@@ -129,11 +130,12 @@ async def test_restaurant_owner_cannot_initiate_payment(
 
     assert response.status_code == 403
 
+
 async def test_customer_cannot_simulate_another_customers_payment(
     app: FastAPI,
     client: AsyncClient,
 ) -> None:
-    customer_id, owner_id, order_id = await create_payment_test_data(app)
+    customer_id, _, order_id = await create_payment_test_data(app)
 
     token = create_access_token(customer_id, get_settings())
     headers = {"Authorization": f"Bearer {token}"}

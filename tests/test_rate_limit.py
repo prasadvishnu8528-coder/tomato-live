@@ -1,8 +1,9 @@
-
 from unittest.mock import AsyncMock
 
 import pytest
+
 from app.core.rate_limit import RATE_LIMIT_SCRIPT
+
 
 @pytest.mark.parametrize(
     ("path", "method", "limit"),
@@ -26,7 +27,11 @@ async def test_rate_limit_exceeded(
         AsyncMock(return_value=[limit + 1, 60]),
     )
 
-    response = await getattr(client, method)(path, json={}) if method == "post" else await client.get(path)
+    response = (
+        await getattr(client, method)(path, json={})
+        if method == "post"
+        else await client.get(path)
+    )
 
     assert response.status_code == 429
     assert response.json()["error"]["code"] == "RATE_LIMIT_EXCEEDED"

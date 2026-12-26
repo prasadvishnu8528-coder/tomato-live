@@ -1,4 +1,3 @@
-
 import logging
 import secrets
 
@@ -12,8 +11,6 @@ from app.models.enums import OrderStatus, PaymentStatus
 from app.models.order import Order
 from app.models.payment import Payment
 from app.models.user import User
-from app.services.rider_assignment import assign_nearest_rider
-
 
 logger = logging.getLogger(__name__)
 
@@ -45,9 +42,7 @@ async def initiate_mock_payment(
         check_mock_payment_allowed()
 
         result = await session.execute(
-            select(Order)
-            .where(Order.id == order_id)
-            .with_for_update()
+            select(Order).where(Order.id == order_id).with_for_update()
         )
         order = result.scalar_one_or_none()
 
@@ -113,9 +108,7 @@ async def simulate_mock_payment(
             )
 
         result = await session.execute(
-            select(Payment)
-            .where(Payment.id == payment_id)
-            .with_for_update()
+            select(Payment).where(Payment.id == payment_id).with_for_update()
         )
         payment = result.scalar_one_or_none()
 
@@ -123,9 +116,7 @@ async def simulate_mock_payment(
             raise AppError(404, "PAYMENT_NOT_FOUND", "Payment not found")
 
         order_result = await session.execute(
-            select(Order)
-            .where(Order.id == payment.order_id)
-            .with_for_update()
+            select(Order).where(Order.id == payment.order_id).with_for_update()
         )
         order = order_result.scalar_one_or_none()
 
@@ -168,21 +159,6 @@ async def simulate_mock_payment(
     except Exception:
         await session.rollback()
         raise
-
-    if outcome == "succeeded":
-        order_id = payment.order_id
-
-        try:
-            await assign_nearest_rider(
-                session=session,
-                redis=redis,
-                order_id=order_id,
-            )
-        except Exception:
-            logger.exception(
-                "Rider assignment failed for order_id=%s",
-                order_id,
-            )
 
     # Rider assignment ke commit/rollback ke baad
     # payment object ko dobara database se refresh karo.

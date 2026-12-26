@@ -1,7 +1,9 @@
-from fastapi import FastAPI
 import asyncio
-import pytest
 from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+from fastapi import FastAPI
+
 from app.models import Order, Restaurant, Rider, User
 from app.models.enums import OrderStatus, RiderStatus, Role
 from app.services.rider_assignment import assign_nearest_rider
@@ -787,102 +789,4 @@ async def test_concurrent_assignment_does_not_increment_capacity_twice(
             "riders:location_updated_at",
         )
 
-async def test_concurrent_assignment_does_not_increment_capacity_twice(
-    app: FastAPI,
-) -> None:
-    redis = app.state.redis
-
-    await redis.delete(
-        "riders:locations",
-        "riders:location_updated_at",
-    )
-
-    try:
-        # Test data create karo.
-        async with app.state.session_factory() as session:
-            customer = make_user("concurrent_customer", Role.CUSTOMER)
-            owner = make_user("concurrent_owner", Role.RESTAURANT)
-            rider_user = make_user("concurrent_rider", Role.RIDER)
-
-            session.add_all([customer, owner, rider_user])
-            await session.flush()
-
-            restaurant = Restaurant(
-                owner_id=owner.id,
-                name="Concurrent Test Restaurant",
-                address="Ghaziabad",
-                latitude=28.6000,
-                longitude=77.4000,
-            )
-
-            rider = Rider(
-                user_id=rider_user.id,
-                status=RiderStatus.AVAILABLE,
-                capacity=1,
-                active_orders=0,
-            )
-
-            session.add_all([restaurant, rider])
-            await session.flush()
-
-            order = Order(
-                customer_id=customer.id,
-                restaurant_id=restaurant.id,
-                total_amount_paise=50000,
-                delivery_address="Concurrent Test Address",
-                delivery_latitude=28.6100,
-                delivery_longitude=77.4100,
-                status=OrderStatus.PLACED,
-            )
-
-            session.add(order)
-            await session.flush()
-
-            order_id = order.id
-            rider_id = rider.id
-
-            await session.commit()
-
-        # Rider ki location Redis mein save karo.
-        await update_rider_location(
-            redis,
-            rider_id,
-            latitude=28.6001,
-            longitude=77.4001,
-        )
-
-        # Har task apna independent database session use karega.
-        async def assign_once() -> int | None:
-            async with app.state.session_factory() as session:
-                return await assign_nearest_rider(
-                    session=session,
-                    redis=redis,
-                    order_id=order_id,
-                )
-
-        # Dono assignment attempts concurrently run karo.
-        results = await asyncio.gather(
-            assign_once(),
-            assign_once(),
-        )
-
-        # Dono ko same rider milna chahiye.
-        assert results == [rider_id, rider_id]
-
-        # Database mein final state verify karo.
-        async with app.state.session_factory() as session:
-            saved_order = await session.get(Order, order_id)
-            saved_rider = await session.get(Rider, rider_id)
-
-            assert saved_order is not None
-            assert saved_rider is not None
-
-            assert saved_order.rider_id == rider_id
-            assert saved_rider.active_orders == 1
-
-    finally:
-        await redis.delete(
-            "riders:locations",
-            "riders:location_updated_at",
-        )
 

@@ -1,6 +1,4 @@
-
 from app.models.enums import OrderStatus
-
 
 ALLOWED_TRANSITIONS = {
     OrderStatus.PENDING_PAYMENT: {
@@ -44,8 +42,7 @@ def transition_order(
 ) -> OrderStatus:
     if not can_transition(current_status, new_status):
         raise ValueError(
-            f"Invalid order transition: "
-            f"{current_status.value} -> {new_status.value}"
+            f"Invalid order transition: {current_status.value} -> {new_status.value}"
         )
 
     return new_status

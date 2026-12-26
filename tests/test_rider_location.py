@@ -1,4 +1,3 @@
-
 from unittest.mock import AsyncMock
 
 import pytest
@@ -145,4 +144,3 @@ async def test_find_nearby_riders_success(monkeypatch):
             "distance_km": 0.5,
         }
     ]
-

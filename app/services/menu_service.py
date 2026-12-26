@@ -14,9 +14,7 @@ async def create_menu_item(
 ) -> MenuItem:
 
     result = await session.execute(
-        select(Restaurant).where(
-            Restaurant.id == payload.restaurant_id
-        )
+        select(Restaurant).where(Restaurant.id == payload.restaurant_id)
     )
 
     restaurant = result.scalar_one_or_none()

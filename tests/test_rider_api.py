@@ -1,11 +1,10 @@
-
 from fastapi import FastAPI
 from httpx import AsyncClient
 
 from app.core.config import get_settings
 from app.core.security import create_access_token, hash_password
-from app.models import User, Rider
-from app.models.enums import Role, RiderStatus
+from app.models import Rider, User
+from app.models.enums import RiderStatus, Role
 
 
 async def create_rider_test_data(
@@ -34,7 +33,7 @@ async def create_rider_test_data(
 
         return user.id, rider.id
 
-    
+
 async def test_rider_can_register(
     app: FastAPI,
     client: AsyncClient,
@@ -80,7 +79,7 @@ async def test_rider_cannot_register_twice(
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "RIDER_EXISTS"
 
-    
+
 async def test_rider_can_update_availability(
     app: FastAPI,
     client: AsyncClient,
@@ -99,7 +98,7 @@ async def test_rider_can_update_availability(
     assert response.json()["rider_id"] == rider_id
     assert response.json()["status"] == RiderStatus.AVAILABLE.value
 
-    
+
 async def test_rider_can_go_offline(
     app: FastAPI,
     client: AsyncClient,
@@ -122,7 +121,6 @@ async def test_rider_can_go_offline(
     assert response.json()["status"] == RiderStatus.OFFLINE.value
 
 
-    
 async def test_customer_cannot_update_rider_availability(
     app: FastAPI,
     client: AsyncClient,
@@ -152,7 +150,6 @@ async def test_customer_cannot_update_rider_availability(
     assert response.json()["error"]["code"] == "FORBIDDEN"
 
 
-   
 async def test_available_rider_can_update_location(
     app: FastAPI,
     client: AsyncClient,
@@ -180,7 +177,6 @@ async def test_available_rider_can_update_location(
     assert response.json()["message"] == "Location updated successfully"
 
 
-    
 async def test_offline_rider_cannot_update_location(
     app: FastAPI,
     client: AsyncClient,
@@ -204,7 +200,7 @@ async def test_offline_rider_cannot_update_location(
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "RIDER_OFFLINE"
 
-    
+
 async def test_customer_cannot_update_rider_location(
     app: FastAPI,
     client: AsyncClient,
@@ -237,7 +233,6 @@ async def test_customer_cannot_update_rider_location(
     assert response.json()["error"]["code"] == "FORBIDDEN"
 
 
-    
 async def test_unregistered_rider_cannot_update_availability(
     app: FastAPI,
     client: AsyncClient,
@@ -267,7 +262,6 @@ async def test_unregistered_rider_cannot_update_availability(
     assert response.json()["error"]["code"] == "RIDER_NOT_FOUND"
 
 
-    
 async def test_unregistered_rider_cannot_update_location(
     app: FastAPI,
     client: AsyncClient,
@@ -300,7 +294,6 @@ async def test_unregistered_rider_cannot_update_location(
     assert response.json()["error"]["code"] == "RIDER_NOT_FOUND"
 
 
-    
 async def test_customer_cannot_register_as_rider(
     app: FastAPI,
     client: AsyncClient,
@@ -327,6 +320,3 @@ async def test_customer_cannot_register_as_rider(
 
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "FORBIDDEN"
-
-
-    

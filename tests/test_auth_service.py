@@ -1,20 +1,14 @@
-
-from unittest.mock import AsyncMock
-
-import pytest
-from sqlalchemy.exc import IntegrityError
-from app.core.errors import AppError
-from app.models.enums import Role
-from app.models.user import User
-from app.schemas.user import UserCreate
-from app.services.auth_service import register_user, authenticate_user
-
-
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 
+from app.core.errors import AppError
+from app.models.enums import Role
+from app.models.user import User
+from app.schemas.user import UserCreate
+from app.services.auth_service import authenticate_user, register_user
 from app.services.restaurant_service import create_restaurant
 
 
@@ -198,9 +192,6 @@ async def test_authenticate_inactive_user(monkeypatch):
 
     assert exc.value.status_code == 401
     assert exc.value.code == "ACCOUNT_INACTIVE"
-
-
-
 
 
 @pytest.mark.asyncio

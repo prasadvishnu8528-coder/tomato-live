@@ -11,7 +11,9 @@ class Rider(TimestampMixin, Base):
     __tablename__ = "riders"
     __table_args__ = (
         CheckConstraint("capacity > 0", name="capacity_positive"),
-        CheckConstraint("active_orders >= 0 AND active_orders <= capacity", name="within_capacity"),
+        CheckConstraint(
+            "active_orders >= 0 AND active_orders <= capacity", name="within_capacity"
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

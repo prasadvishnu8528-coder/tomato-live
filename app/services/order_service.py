@@ -1,16 +1,16 @@
-
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.models.enums import OrderStatus, Role
+from app.models.menu_item import MenuItem
 from app.models.order import Order
+from app.models.order_item import OrderItem
 from app.models.restaurant import Restaurant
 from app.models.rider import Rider
 from app.models.user import User
 from app.services.order_state_machine import transition_order
-from app.models.menu_item import MenuItem
-from app.models.order_item import OrderItem
+
 
 async def change_order_status(
     session: AsyncSession,
@@ -22,9 +22,7 @@ async def change_order_status(
     try:
         # 1. Fetch order and lock its database row.
         result = await session.execute(
-            select(Order)
-            .where(Order.id == order_id)
-            .with_for_update()
+            select(Order).where(Order.id == order_id).with_for_update()
         )
         order = result.scalar_one_or_none()
 
@@ -127,16 +125,15 @@ async def change_order_status(
 
         # 4. Release rider capacity when delivered or cancelled.
         if (
-            new_status in {
+            new_status
+            in {
                 OrderStatus.DELIVERED,
                 OrderStatus.CANCELLED,
             }
             and order.rider_id is not None
         ):
             rider_result = await session.execute(
-                select(Rider)
-                .where(Rider.id == order.rider_id)
-                .with_for_update()
+                select(Rider).where(Rider.id == order.rider_id).with_for_update()
             )
 
             rider = rider_result.scalar_one_or_none()
@@ -170,9 +167,6 @@ async def change_order_status(
         raise
 
 
-
-
-
 async def create_order(
     session: AsyncSession,
     payload,
@@ -197,9 +191,7 @@ async def create_order(
         default=lambda obj: vars(obj) if hasattr(obj, "__dict__") else str(obj),
     )
 
-    request_hash = hashlib.sha256(
-        canonical_request.encode("utf-8")
-    ).hexdigest()
+    request_hash = hashlib.sha256(canonical_request.encode("utf-8")).hexdigest()
 
     # Check idempotency key if supplied.
     if idempotency_key is not None:
@@ -232,9 +224,7 @@ async def create_order(
     try:
         # Validate restaurant.
         restaurant_result = await session.execute(
-            select(Restaurant).where(
-                Restaurant.id == payload.restaurant_id
-            )
+            select(Restaurant).where(Restaurant.id == payload.restaurant_id)
         )
         restaurant = restaurant_result.scalar_one_or_none()
 
@@ -253,9 +243,7 @@ async def create_order(
             )
 
         # Validate menu items.
-        item_ids = [
-            item.menu_item_id for item in payload.items
-        ]
+        item_ids = [item.menu_item_id for item in payload.items]
 
         if len(item_ids) != len(set(item_ids)):
             raise AppError(
@@ -272,10 +260,7 @@ async def create_order(
             )
         )
 
-        menu_items = {
-            item.id: item
-            for item in menu_result.scalars().all()
-        }
+        menu_items = {item.id: item for item in menu_result.scalars().all()}
 
         if len(menu_items) != len(item_ids):
             raise AppError(

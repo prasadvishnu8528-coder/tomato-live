@@ -7,7 +7,12 @@ from app.core.redis import create_redis
 async def test_health_ok(client: AsyncClient) -> None:
     response = await client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"success": True, "status": "ok", "database": "up", "redis": "up"}
+    assert response.json() == {
+        "success": True,
+        "status": "ok",
+        "database": "up",
+        "redis": "up",
+    }
 
 
 async def test_health_reports_redis_down(app: FastAPI, client: AsyncClient) -> None:
@@ -15,7 +20,9 @@ async def test_health_reports_redis_down(app: FastAPI, client: AsyncClient) -> N
     app.state.redis = create_redis("redis://localhost:1/0")  # nothing listens here
     response = await client.get("/health")
     assert response.status_code == 503
-    assert response.json()["error"]["details"] == [{"service": "redis", "status": "down"}]
+    assert response.json()["error"]["details"] == [
+        {"service": "redis", "status": "down"}
+    ]
 
 
 async def test_not_found_uses_error_format(client: AsyncClient) -> None:

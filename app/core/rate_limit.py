@@ -1,4 +1,3 @@
-
 import logging
 import time
 
@@ -25,7 +24,6 @@ WINDOW_SECONDS = 60
 
 
 class RedisRateLimitMiddleware(BaseHTTPMiddleware):
-
     async def dispatch(self, request: Request, call_next):
 
         path = request.url.path
@@ -36,11 +34,7 @@ class RedisRateLimitMiddleware(BaseHTTPMiddleware):
         if not path.startswith("/api/"):
             return await call_next(request)
 
-        client_ip = (
-            request.client.host
-            if request.client
-            else "unknown"
-        )
+        client_ip = request.client.host if request.client else "unknown"
 
         limit = GENERAL_LIMIT
         bucket = "api"
@@ -55,10 +49,7 @@ class RedisRateLimitMiddleware(BaseHTTPMiddleware):
 
         current_window = int(time.time() // WINDOW_SECONDS)
 
-        key = (
-            f"rate_limit:{bucket}:{client_ip}:"
-            f"{current_window}"
-        )
+        key = f"rate_limit:{bucket}:{client_ip}:{current_window}"
 
         try:
             result = await request.app.state.redis.eval(

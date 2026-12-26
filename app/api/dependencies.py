@@ -19,7 +19,10 @@ bearer = HTTPBearer(auto_error=False)
 
 def _unauthorized() -> AppError:
     return AppError(
-        401, "UNAUTHORIZED", "Invalid or missing credentials", headers={"WWW-Authenticate": "Bearer"}
+        401,
+        "UNAUTHORIZED",
+        "Invalid or missing credentials",
+        headers={"WWW-Authenticate": "Bearer"},
     )
 
 
@@ -48,7 +51,9 @@ def require_roles(*roles: Role) -> Callable[[User], Awaitable[User]]:
 
     async def checker(user: CurrentUser) -> User:
         if user.role not in roles:
-            raise AppError(403, "FORBIDDEN", "You do not have permission to perform this action")
+            raise AppError(
+                403, "FORBIDDEN", "You do not have permission to perform this action"
+            )
         return user
 
     return checker

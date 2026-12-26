@@ -1,4 +1,3 @@
-
 import asyncio
 import logging
 import signal
@@ -10,7 +9,7 @@ from app.core.database import create_engine, create_session_factory
 from app.core.redis import create_redis
 from app.models.enums import OrderStatus
 from app.models.order import Order
-from app.services.rider_assignment import assign_nearest_rider
+from app.services.rider_offer_service import create_next_rider_offer
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -39,7 +38,7 @@ async def heartbeat_loop(redis, stop_event):
                 stop_event.wait(),
                 timeout=HEARTBEAT_INTERVAL_SECONDS,
             )
-        except asyncio.TimeoutError:
+        except TimeoutError:
             pass
 
 
@@ -56,14 +55,12 @@ async def run_worker():
     for sig in (signal.SIGTERM, signal.SIGINT):
         try:
             loop.add_signal_handler(sig, stop_event.set)
-        except NotImplementedError:
+        except (NotImplementedError, RuntimeError):
             logger.warning("Signal handlers are unavailable on this platform")
 
-    logger.info("Rider assignment worker started")
+    logger.info("Rider offer worker started")
 
-    heartbeat_task = asyncio.create_task(
-        heartbeat_loop(redis, stop_event)
-    )
+    heartbeat_task = asyncio.create_task(heartbeat_loop(redis, stop_event))
 
     try:
         while not stop_event.is_set():
@@ -87,22 +84,23 @@ async def run_worker():
 
                     try:
                         async with session_factory() as session:
-                            rider_id = await assign_nearest_rider(
+                            offer = await create_next_rider_offer(
                                 session=session,
                                 redis=redis,
                                 order_id=order_id,
                             )
 
-                        if rider_id is not None:
+                        if offer is not None:
                             logger.info(
-                                "Order %s assigned to rider %s",
+                                "Offer %s created for order %s and rider %s",
+                                offer.id,
                                 order_id,
-                                rider_id,
+                                offer.rider_id,
                             )
 
                     except Exception:
                         logger.exception(
-                            "Rider assignment failed for order %s",
+                            "Rider offer creation failed for order %s",
                             order_id,
                         )
 
@@ -115,14 +113,15 @@ async def run_worker():
                         stop_event.wait(),
                         timeout=POLL_INTERVAL_SECONDS,
                     )
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     pass
 
     finally:
-        logger.info("Rider assignment worker shutting down")
+        logger.info("Rider offer worker shutting down")
 
         stop_event.set()
         heartbeat_task.cancel()
+
         await asyncio.gather(
             heartbeat_task,
             return_exceptions=True,
@@ -136,7 +135,7 @@ async def run_worker():
         await redis.aclose()
         await engine.dispose()
 
-        logger.info("Rider assignment worker stopped")
+        logger.info("Rider offer worker stopped")
 
 
 if __name__ == "__main__":

@@ -1,10 +1,11 @@
-import pytest
 import asyncio
-from sqlalchemy import select
 from unittest.mock import AsyncMock, MagicMock
-from app.core.errors import AppError
+
+import pytest
 from fastapi import FastAPI
-from unittest.mock import AsyncMock, MagicMock
+from sqlalchemy import select
+
+from app.core.errors import AppError
 from app.models import Order, Payment, Restaurant, User
 from app.models.enums import OrderStatus, PaymentStatus, Role
 from app.services.payment_service import (
@@ -158,7 +159,7 @@ async def test_failed_payment_keeps_order_pending(
         assert saved_order is not None
         assert saved_order.status == OrderStatus.PENDING_PAYMENT
 
-    
+
 async def test_initiate_payment_returns_existing_pending_payment(
     app: FastAPI,
 ) -> None:
@@ -206,7 +207,7 @@ async def test_initiate_payment_returns_existing_pending_payment(
         assert first_payment.id == second_payment.id
         assert first_payment.status == PaymentStatus.PENDING
 
-    
+
 async def test_initiate_payment_fails_when_order_not_found(
     app: FastAPI,
 ) -> None:
@@ -226,7 +227,6 @@ async def test_initiate_payment_fails_when_order_not_found(
         assert exc_info.value.code == "ORDER_NOT_FOUND"
 
 
-    
 async def test_initiate_payment_rejects_another_customers_order(
     app: FastAPI,
 ) -> None:
@@ -269,7 +269,8 @@ async def test_initiate_payment_rejects_another_customers_order(
 
         assert exc_info.value.status_code == 403
         assert exc_info.value.code == "FORBIDDEN"
-    
+
+
 async def test_initiate_payment_rejects_order_not_awaiting_payment(
     app: FastAPI,
 ) -> None:
@@ -312,7 +313,7 @@ async def test_initiate_payment_rejects_order_not_awaiting_payment(
         assert exc_info.value.status_code == 409
         assert exc_info.value.code == "INVALID_ORDER_STATUS"
 
-    
+
 async def test_simulate_payment_fails_when_payment_not_found(
     app: FastAPI,
 ) -> None:
@@ -333,7 +334,7 @@ async def test_simulate_payment_fails_when_payment_not_found(
         assert exc_info.value.status_code == 404
         assert exc_info.value.code == "PAYMENT_NOT_FOUND"
 
-    
+
 async def test_simulate_payment_rejects_invalid_outcome(
     app: FastAPI,
 ) -> None:
@@ -355,7 +356,6 @@ async def test_simulate_payment_rejects_invalid_outcome(
         assert exc_info.value.code == "INVALID_PAYMENT_OUTCOME"
 
 
-    
 async def test_simulate_payment_fails_when_order_not_found(
     app: FastAPI,
 ) -> None:
@@ -376,9 +376,7 @@ async def test_simulate_payment_fails_when_order_not_found(
     order_result.scalar_one_or_none.return_value = None
 
     session = AsyncMock()
-    session.execute = AsyncMock(
-        side_effect=[payment_result, order_result]
-    )
+    session.execute = AsyncMock(side_effect=[payment_result, order_result])
 
     with pytest.raises(AppError) as exc_info:
         await simulate_mock_payment(
@@ -394,7 +392,6 @@ async def test_simulate_payment_fails_when_order_not_found(
     session.rollback.assert_awaited_once()
 
 
-    
 async def test_simulate_payment_rejects_already_processed_payment(
     app: FastAPI,
 ) -> None:
@@ -450,7 +447,6 @@ async def test_simulate_payment_rejects_already_processed_payment(
         assert exc_info.value.code == "PAYMENT_ALREADY_PROCESSED"
 
 
-    
 async def test_simulate_payment_rejects_non_mock_provider(
     app: FastAPI,
 ) -> None:
@@ -505,7 +501,7 @@ async def test_simulate_payment_rejects_non_mock_provider(
         assert exc_info.value.status_code == 403
         assert exc_info.value.code == "INVALID_PAYMENT_PROVIDER"
 
-    
+
 async def test_simulate_payment_rejects_order_not_awaiting_payment(
     app: FastAPI,
 ) -> None:
@@ -560,80 +556,7 @@ async def test_simulate_payment_rejects_order_not_awaiting_payment(
         assert exc_info.value.status_code == 409
         assert exc_info.value.code == "INVALID_ORDER_STATUS"
 
-    
-async def test_payment_succeeds_when_rider_assignment_fails(
-    app: FastAPI,
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    import logging
-    import app.services.payment_service as payment_service
 
-    async with app.state.session_factory() as session:
-        customer = make_user("assignment_failure_customer", Role.CUSTOMER)
-        owner = make_user("assignment_failure_owner", Role.RESTAURANT)
-
-        session.add_all([customer, owner])
-        await session.flush()
-
-        restaurant = Restaurant(
-            owner_id=owner.id,
-            name="Assignment Failure Restaurant",
-            address="Ghaziabad",
-            latitude=28.6000,
-            longitude=77.4000,
-        )
-        session.add(restaurant)
-        await session.flush()
-
-        order = Order(
-            customer_id=customer.id,
-            restaurant_id=restaurant.id,
-            total_amount_paise=50000,
-            delivery_address="Test Address",
-            delivery_latitude=28.6100,
-            delivery_longitude=77.4100,
-            status=OrderStatus.PENDING_PAYMENT,
-        )
-        session.add(order)
-        await session.flush()
-
-        payment = Payment(
-            order_id=order.id,
-            provider="mock",
-            provider_payment_id="mock_assignment_failure",
-            amount_paise=50000,
-            status=PaymentStatus.PENDING,
-        )
-        session.add(payment)
-        await session.commit()
-
-        async def fail_assignment(**kwargs):
-            raise RuntimeError("Simulated rider assignment failure")
-
-        monkeypatch.setattr(
-            payment_service,
-            "assign_nearest_rider",
-            fail_assignment,
-        )
-
-        with caplog.at_level(logging.ERROR):
-            result = await simulate_mock_payment(
-                session=session,
-                redis=app.state.redis,
-                payment_id=payment.id,
-                outcome="succeeded",
-                customer=customer,
-            )
-
-        assert result.status == PaymentStatus.SUCCEEDED
-        assert "Rider assignment failed" in caplog.text
-
-        saved_order = await session.get(Order, order.id)
-        assert saved_order is not None
-        assert saved_order.status == OrderStatus.PLACED
-
-    
 async def test_failed_payment_updates_payment_status_without_placing_order(
     app: FastAPI,
 ) -> None:
@@ -690,7 +613,7 @@ async def test_failed_payment_updates_payment_status_without_placing_order(
         assert saved_order is not None
         assert saved_order.status == OrderStatus.PENDING_PAYMENT
 
-    
+
 async def test_simulate_payment_rejects_another_customers_payment(
     app: FastAPI,
 ) -> None:
@@ -745,6 +668,7 @@ async def test_simulate_payment_rejects_another_customers_payment(
 
         assert exc_info.value.status_code == 403
         assert exc_info.value.code == "FORBIDDEN"
+
 
 async def test_concurrent_payment_initiation_creates_only_one_pending_payment(
     app: FastAPI,

@@ -5,7 +5,8 @@ from httpx import AsyncClient
 from app.core.config import get_settings
 from app.core.security import create_access_token, hash_password
 from app.models import MenuItem, Restaurant, User
-from app.models.enums import Role, OrderStatus
+from app.models.enums import OrderStatus, Role
+
 
 async def create_order_test_data(
     app: FastAPI,
@@ -343,52 +344,3 @@ async def test_customer_cannot_track_another_customers_order(
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "ORDER_NOT_FOUND"
 
-async def test_customer_cannot_track_another_customers_order(
-    app: FastAPI,
-    client: AsyncClient,
-) -> None:
-    customer_id, restaurant_id, menu_item_id = await create_order_test_data(app)
-
-    token = create_access_token(customer_id, get_settings())
-
-    order_response = await client.post(
-        "/api/orders",
-        json={
-            "restaurant_id": restaurant_id,
-            "items": [
-                {
-                    "menu_item_id": menu_item_id,
-                    "quantity": 2,
-                }
-            ],
-            "delivery_address": "Ghaziabad, Uttar Pradesh",
-            "delivery_latitude": 28.6000,
-            "delivery_longitude": 77.4000,
-        },
-        headers={"Authorization": f"Bearer {token}"},
-    )
-
-    order_id = order_response.json()["id"]
-
-    async with app.state.session_factory() as session:
-        other_customer = User(
-            email="other_customer@example.com",
-            full_name="Other Customer",
-            password_hash=hash_password("password123"),
-            role=Role.CUSTOMER,
-        )
-        session.add(other_customer)
-        await session.commit()
-        await session.refresh(other_customer)
-
-        other_customer_id = other_customer.id
-
-    other_token = create_access_token(other_customer_id, get_settings())
-
-    response = await client.get(
-        f"/api/orders/{order_id}/tracking",
-        headers={"Authorization": f"Bearer {other_token}"},
-    )
-
-    assert response.status_code == 404
-    assert response.json()["error"]["code"] == "ORDER_NOT_FOUND"

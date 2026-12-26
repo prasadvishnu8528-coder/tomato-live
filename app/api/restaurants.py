@@ -1,4 +1,3 @@
-
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
@@ -25,7 +24,10 @@ async def register_restaurant(
 ):
     if current_user.role not in {Role.RESTAURANT, Role.ADMIN}:
         from app.core.errors import AppError
-        raise AppError(403, "FORBIDDEN", "Only restaurant owners can create restaurants")
+
+        raise AppError(
+            403, "FORBIDDEN", "Only restaurant owners can create restaurants"
+        )
 
     return await create_restaurant(
         session=session,

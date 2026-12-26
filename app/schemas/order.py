@@ -15,6 +15,7 @@ class OrderCreate(BaseModel):
     delivery_latitude: float = Field(ge=-90, le=90)
     delivery_longitude: float = Field(ge=-180, le=180)
 
+
 class OrderStatusUpdate(BaseModel):
     status: OrderStatus
 
@@ -36,6 +37,7 @@ class OrderCreateResponse(BaseModel):
     status: OrderStatus
     total_amount_paise: int
     delivery_address: str
+
 
 class OrderItemDetailResponse(BaseModel):
     id: int

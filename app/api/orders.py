@@ -25,6 +25,7 @@ from app.services.rider_location import get_rider_location
 
 router = APIRouter(tags=["orders"])
 
+
 @router.patch(
     "/orders/{order_id}/status",
     response_model=OrderStatusResponse,
@@ -56,7 +57,6 @@ async def update_order_status(
     }
 
 
-
 @router.post(
     "/orders",
     response_model=OrderCreateResponse,
@@ -72,14 +72,14 @@ async def place_order(
     payload: OrderCreate,
     current_user: CurrentUser,
     session: Annotated[AsyncSession, Depends(get_session)],
-   idempotency_key: Annotated[
-    str | None,
-    Header(
-        alias="Idempotency-Key",
-        min_length=8,
-        max_length=128,
-    ),
-] = None,
+    idempotency_key: Annotated[
+        str | None,
+        Header(
+            alias="Idempotency-Key",
+            min_length=8,
+            max_length=128,
+        ),
+    ] = None,
 ):
     if current_user.role != Role.CUSTOMER:
         raise AppError(
@@ -94,6 +94,7 @@ async def place_order(
         customer=current_user,
         idempotency_key=idempotency_key,
     )
+
 
 @router.get(
     "/orders/{order_id}",
@@ -144,6 +145,7 @@ async def get_order_details(
             for item in items
         ],
     }
+
 
 @router.get(
     "/orders/{order_id}/tracking",

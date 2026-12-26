@@ -1,8 +1,7 @@
-
 from fastapi import FastAPI
 
 from app.models import Order, Restaurant, Rider, User
-from app.models.enums import OrderStatus, Role, RiderStatus
+from app.models.enums import OrderStatus, RiderStatus, Role
 from app.services.order_service import change_order_status
 
 
@@ -160,4 +159,3 @@ async def test_unassigned_order_cancellation_does_not_change_capacity(
 
         assert order.status == OrderStatus.CANCELLED
         assert order.rider_id is None
-

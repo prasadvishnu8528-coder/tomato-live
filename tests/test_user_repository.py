@@ -1,11 +1,10 @@
-
 from fastapi import FastAPI
 
-from app.models.user import User
 from app.models.enums import Role
+from app.models.user import User
 from app.repositories.user_repository import (
-    get_user_by_id,
     get_user_by_email,
+    get_user_by_id,
 )
 
 
