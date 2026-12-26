@@ -485,3 +485,16 @@ async def test_customer_cannot_view_pending_rider_offers(
 
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "FORBIDDEN"
+
+async def test_rider_websocket_accepts_valid_token(app: FastAPI) -> None:
+    from fastapi.testclient import TestClient
+
+    user_id, rider_id = await create_rider_test_data(app)
+    token = create_access_token(user_id, get_settings())
+
+    with TestClient(app) as test_client, test_client.websocket_connect(
+        f"/api/riders/ws?token={token}"
+    ) as websocket:
+        message = websocket.receive_json()
+        assert message["type"] == "connected"
+        assert message["rider_id"] == rider_id

@@ -1,3 +1,4 @@
+
 from datetime import UTC, datetime, timedelta
 
 from redis.asyncio import Redis
@@ -16,6 +17,8 @@ from app.models.restaurant import Restaurant
 from app.models.rider import Rider
 from app.models.rider_offer import RiderOffer
 from app.models.user import User
+from app.schemas.rider import RiderPendingOfferResponse
+from app.services.notification_service import rider_notification_manager
 from app.services.rider_location import find_nearby_riders
 
 OFFER_TTL_SECONDS = 30
@@ -61,10 +64,9 @@ async def create_next_rider_offer(
 
         pending_offers = pending_result.scalars().all()
 
-        for offer in pending_offers:
-            expires_at = offer.expires_at
+        for pending_offer in pending_offers:
+            expires_at = pending_offer.expires_at
 
-            # Handle databases that return naive timestamps.
             if expires_at.tzinfo is None:
                 expires_at = expires_at.replace(tzinfo=UTC)
 
@@ -72,11 +74,13 @@ async def create_next_rider_offer(
                 await session.rollback()
                 return None
 
-            offer.status = OfferStatus.EXPIRED
+            pending_offer.status = OfferStatus.EXPIRED
 
         # Never offer the same order to the same rider twice.
         attempted_result = await session.execute(
-            select(RiderOffer.rider_id).where(RiderOffer.order_id == order_id)
+            select(RiderOffer.rider_id).where(
+                RiderOffer.order_id == order_id
+            )
         )
         attempted_ids = set(attempted_result.scalars().all())
 
@@ -92,7 +96,10 @@ async def create_next_rider_offer(
             return None
 
         distance_order = case(
-            {item["rider_id"]: index for index, item in enumerate(nearby)},
+            {
+                item["rider_id"]: index
+                for index, item in enumerate(nearby)
+            },
             value=Rider.id,
         )
 
@@ -126,6 +133,21 @@ async def create_next_rider_offer(
         await session.commit()
         await session.refresh(offer)
 
+        # Notify rider only after the offer is committed.
+        await rider_notification_manager.send_to_rider(
+            rider.id,
+            {
+                "type": "new_offer",
+                "offer_id": offer.id,
+                "order_id": order.id,
+                "expires_at": offer.expires_at.isoformat(),
+                "expires_in_seconds": OFFER_TTL_SECONDS,
+                "total_amount_paise": order.total_amount_paise,
+                "delivery_address": order.delivery_address,
+                "restaurant_name": restaurant.name,
+            },
+        )
+
         return offer
 
     except Exception:
@@ -141,9 +163,10 @@ async def accept_rider_offer(
     """Accept an offer and reserve rider capacity exactly once."""
 
     try:
-        # Read order ID first, then lock rows in a consistent order.
         lookup = await session.execute(
-            select(RiderOffer.order_id).where(RiderOffer.id == offer_id)
+            select(RiderOffer.order_id).where(
+                RiderOffer.id == offer_id
+            )
         )
         order_id = lookup.scalar_one_or_none()
 
@@ -151,7 +174,9 @@ async def accept_rider_offer(
             raise AppError(404, "OFFER_NOT_FOUND", "Rider offer not found")
 
         order_result = await session.execute(
-            select(Order).where(Order.id == order_id).with_for_update()
+            select(Order)
+            .where(Order.id == order_id)
+            .with_for_update()
         )
         order = order_result.scalar_one_or_none()
 
@@ -159,7 +184,9 @@ async def accept_rider_offer(
             raise AppError(404, "ORDER_NOT_FOUND", "Order not found")
 
         offer_result = await session.execute(
-            select(RiderOffer).where(RiderOffer.id == offer_id).with_for_update()
+            select(RiderOffer)
+            .where(RiderOffer.id == offer_id)
+            .with_for_update()
         )
         offer = offer_result.scalar_one_or_none()
 
@@ -192,12 +219,15 @@ async def accept_rider_offer(
             offer.status = OfferStatus.EXPIRED
             await session.commit()
             raise AppError(
-                409, "ORDER_UNAVAILABLE", "This order is no longer available"
+                409,
+                "ORDER_UNAVAILABLE",
+                "This order is no longer available",
             )
 
-        # Lock rider capacity before reserving it.
         rider_result = await session.execute(
-            select(Rider).where(Rider.id == rider.id).with_for_update()
+            select(Rider)
+            .where(Rider.id == rider.id)
+            .with_for_update()
         )
         rider = rider_result.scalar_one_or_none()
 
@@ -208,13 +238,17 @@ async def accept_rider_offer(
         ):
             offer.status = OfferStatus.EXPIRED
             await session.commit()
-            raise AppError(409, "RIDER_UNAVAILABLE", "Rider is no longer available")
+            raise AppError(
+                409,
+                "RIDER_UNAVAILABLE",
+                "Rider is no longer available",
+            )
 
         rider.active_orders += 1
         order.rider_id = rider.id
         offer.status = OfferStatus.ACCEPTED
 
-        # Invalidate any other pending offers for this order.
+        # Invalidate all other pending offers for this order.
         other_result = await session.execute(
             select(RiderOffer)
             .where(
@@ -247,7 +281,9 @@ async def reject_rider_offer(
 
     try:
         lookup = await session.execute(
-            select(RiderOffer.order_id).where(RiderOffer.id == offer_id)
+            select(RiderOffer.order_id).where(
+                RiderOffer.id == offer_id
+            )
         )
         order_id = lookup.scalar_one_or_none()
 
@@ -255,7 +291,9 @@ async def reject_rider_offer(
             raise AppError(404, "OFFER_NOT_FOUND", "Rider offer not found")
 
         order_result = await session.execute(
-            select(Order).where(Order.id == order_id).with_for_update()
+            select(Order)
+            .where(Order.id == order_id)
+            .with_for_update()
         )
         order = order_result.scalar_one_or_none()
 
@@ -263,7 +301,9 @@ async def reject_rider_offer(
             raise AppError(404, "ORDER_NOT_FOUND", "Order not found")
 
         offer_result = await session.execute(
-            select(RiderOffer).where(RiderOffer.id == offer_id).with_for_update()
+            select(RiderOffer)
+            .where(RiderOffer.id == offer_id)
+            .with_for_update()
         )
         offer = offer_result.scalar_one_or_none()
 
@@ -291,10 +331,12 @@ async def reject_rider_offer(
     except Exception:
         await session.rollback()
         raise
+
+
 async def get_pending_rider_offers(
     session: AsyncSession,
     rider_id: int,
-) -> list[dict]:
+) -> list[RiderPendingOfferResponse]:
     """Return unexpired pending offers assigned to this rider."""
 
     now = datetime.now(UTC)

@@ -1,21 +1,31 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+import jwt
+from fastapi import (
+    APIRouter,
+    Depends,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import CurrentUser
+from app.core.config import Settings, get_settings
 from app.core.database import get_session
 from app.core.errors import AppError
 from app.core.redis import get_redis
+from app.core.security import decode_access_token
 from app.models.enums import RiderStatus, Role
 from app.models.rider import Rider
+from app.repositories.user_repository import get_user_by_id
 from app.schemas.rider import RiderPendingOfferResponse, RiderResponse
 from app.schemas.rider_location import (
     RiderLocationUpdate,
     RiderLocationUpdateResponse,
 )
+from app.services.notification_service import rider_notification_manager
 from app.services.rider_location import (
     update_rider_location,
 )
@@ -26,6 +36,62 @@ from app.services.rider_offer_service import (
 )
 
 router = APIRouter(prefix="/riders", tags=["riders"])
+
+@router.websocket("/ws")
+async def rider_notifications_websocket(
+    websocket: WebSocket,
+    token: str | None = None,
+    settings: Annotated[Settings, Depends(get_settings)] = None,
+):
+    if not token:
+        await websocket.accept()
+        await websocket.close(code=4401)
+        return
+
+    try:
+        user_id = decode_access_token(token, settings)
+    except jwt.InvalidTokenError:
+        await websocket.accept()
+        await websocket.close(code=4401)
+        return
+
+    async with websocket.app.state.session_factory() as session:
+        user = await get_user_by_id(session, user_id)
+
+        if user is None or not user.is_active or user.role != Role.RIDER:
+            await websocket.accept()
+            await websocket.close(code=4403)
+            return
+
+        result = await session.execute(
+            select(Rider).where(Rider.user_id == user.id)
+        )
+        rider = result.scalar_one_or_none()
+
+        if rider is None:
+            await websocket.accept()
+            await websocket.close(code=4403)
+            return
+
+        rider_id = rider.id
+
+    await rider_notification_manager.connect(rider_id, websocket)
+
+    try:
+        await websocket.send_json({
+            "type": "connected",
+            "rider_id": rider_id,
+        })
+
+        while True:
+            message = await websocket.receive_text()
+            if message == "ping":
+                await websocket.send_json({"type": "pong"})
+
+    except WebSocketDisconnect:
+        pass
+    finally:
+        await rider_notification_manager.disconnect(rider_id, websocket)
 @router.get(
     "/offers/pending",
     response_model=list[RiderPendingOfferResponse],
