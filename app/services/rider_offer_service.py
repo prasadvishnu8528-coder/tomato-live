@@ -18,7 +18,7 @@ from app.models.rider import Rider
 from app.models.rider_offer import RiderOffer
 from app.models.user import User
 from app.schemas.rider import RiderPendingOfferResponse
-from app.services.notification_service import rider_notification_manager
+from app.services.notification_service import publish_rider_notification
 from app.services.rider_location import find_nearby_riders
 
 OFFER_TTL_SECONDS = 30
@@ -134,7 +134,8 @@ async def create_next_rider_offer(
         await session.refresh(offer)
 
         # Notify rider only after the offer is committed.
-        await rider_notification_manager.send_to_rider(
+        await publish_rider_notification(
+            redis,
             rider.id,
             {
                 "type": "new_offer",

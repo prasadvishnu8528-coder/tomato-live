@@ -1,3 +1,5 @@
+
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -19,6 +21,10 @@ from app.core.database import (
 from app.core.errors import register_error_handlers
 from app.core.rate_limit import RedisRateLimitMiddleware
 from app.core.redis import create_redis
+from app.services.notification_service import (
+    listen_for_rider_notifications,
+    publish_rider_notification,
+)
 
 
 @asynccontextmanager
@@ -31,13 +37,34 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.engine = engine
     app.state.session_factory = create_session_factory(engine)
     app.state.redis = redis
+    app.state.publish_rider_notification = publish_rider_notification
+
+    notification_task = None
 
     try:
         await check_database(engine)
         await redis.ping()
 
+        notification_task = asyncio.create_task(
+            listen_for_rider_notifications(redis)
+        )
+
+        # Give the notification listener an execution opportunity.
+        await asyncio.sleep(0)
+
+        if notification_task.done():
+            await notification_task
+
         yield
+
     finally:
+        if notification_task is not None:
+            notification_task.cancel()
+            await asyncio.gather(
+                notification_task,
+                return_exceptions=True,
+            )
+
         try:
             await redis.aclose()
         finally:

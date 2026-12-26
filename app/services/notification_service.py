@@ -1,9 +1,12 @@
 import asyncio
+import json
 import logging
 
 from fastapi import WebSocket, WebSocketDisconnect
 
 logger = logging.getLogger(__name__)
+
+RIDER_NOTIFICATION_CHANNEL = "rider:notifications"
 
 
 class RiderNotificationManager:
@@ -53,11 +56,57 @@ class RiderNotificationManager:
             return True
         except (RuntimeError, WebSocketDisconnect):
             logger.warning(
-                "Could not close previous connection for rider %s",
+                "WebSocket unavailable for rider %s",
                 rider_id,
-       )
+            )
             await self.disconnect(rider_id, websocket)
             return False
 
 
 rider_notification_manager = RiderNotificationManager()
+
+
+async def publish_rider_notification(
+    redis,
+    rider_id: int,
+    message: dict,
+) -> None:
+    payload = json.dumps(
+        {
+            "rider_id": rider_id,
+            "message": message,
+        }
+    )
+
+    await redis.publish(RIDER_NOTIFICATION_CHANNEL, payload)
+
+
+async def listen_for_rider_notifications(redis) -> None:
+    while True:
+        pubsub = redis.pubsub()
+
+        try:
+            await pubsub.subscribe(RIDER_NOTIFICATION_CHANNEL)
+            logger.info("Rider notification listener started")
+
+            async for event in pubsub.listen():
+                if event["type"] != "message":
+                    continue
+
+                try:
+                    payload = json.loads(event["data"])
+
+                    await rider_notification_manager.send_to_rider(
+                        int(payload["rider_id"]),
+                        payload["message"],
+                    )
+                except (ValueError, KeyError, TypeError):
+                    logger.exception("Invalid rider notification payload")
+
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Rider notification listener failed")
+            await asyncio.sleep(2)
+        finally:
+            await pubsub.aclose()
