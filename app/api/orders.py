@@ -25,16 +25,18 @@ from app.services.rider_location import get_rider_location
 
 router = APIRouter(tags=["orders"])
 
-@router.post("/{order_id}/status")
+@router.post(
+    "/orders/{order_id}/status",
+    response_model=OrderStatusResponse,
+    responses={
+        401: {"model": ErrorResponse},
+    },
+)
 @router.patch(
     "/orders/{order_id}/status",
     response_model=OrderStatusResponse,
     responses={
         401: {"model": ErrorResponse},
-        403: {"model": ErrorResponse},
-        404: {"model": ErrorResponse},
-        409: {"model": ErrorResponse},
-        422: {"model": ErrorResponse},
     },
 )
 async def update_order_status(
@@ -146,7 +148,10 @@ async def get_order_details(
         ],
     }
 
-@router.get("/{order_id}/track")
+@router.get(
+    "/orders/{order_id}/track",
+    response_model=RiderLocationResponse,
+)
 @router.get(
     "/orders/{order_id}/tracking",
     response_model=RiderLocationResponse,
