@@ -291,3 +291,41 @@ async def reject_rider_offer(
     except Exception:
         await session.rollback()
         raise
+async def get_pending_rider_offers(
+    session: AsyncSession,
+    rider_id: int,
+) -> list[dict]:
+    """Return unexpired pending offers assigned to this rider."""
+
+    now = datetime.now(UTC)
+
+    result = await session.execute(
+        select(RiderOffer, Order, Restaurant)
+        .join(Order, Order.id == RiderOffer.order_id)
+        .join(Restaurant, Restaurant.id == Order.restaurant_id)
+        .where(
+            RiderOffer.rider_id == rider_id,
+            RiderOffer.status == OfferStatus.PENDING,
+            RiderOffer.expires_at > now,
+            Order.status == OrderStatus.PLACED,
+            Order.rider_id.is_(None),
+        )
+        .order_by(RiderOffer.expires_at.asc())
+    )
+
+    rows = result.all()
+
+    return [
+        {
+            "offer_id": offer.id,
+            "order_id": order.id,
+            "expires_at": offer.expires_at,
+            "total_amount_paise": order.total_amount_paise,
+            "delivery_address": order.delivery_address,
+            "delivery_latitude": order.delivery_latitude,
+            "delivery_longitude": order.delivery_longitude,
+            "restaurant_name": restaurant.name,
+            "restaurant_address": restaurant.address,
+        }
+        for offer, order, restaurant in rows
+    ]

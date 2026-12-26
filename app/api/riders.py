@@ -11,7 +11,7 @@ from app.core.errors import AppError
 from app.core.redis import get_redis
 from app.models.enums import RiderStatus, Role
 from app.models.rider import Rider
-from app.schemas.rider import RiderResponse
+from app.schemas.rider import RiderPendingOfferResponse, RiderResponse
 from app.schemas.rider_location import (
     RiderLocationUpdate,
     RiderLocationUpdateResponse,
@@ -21,12 +21,31 @@ from app.services.rider_location import (
 )
 from app.services.rider_offer_service import (
     accept_rider_offer,
+    get_pending_rider_offers,
     reject_rider_offer,
 )
 
 router = APIRouter(prefix="/riders", tags=["riders"])
+@router.get(
+    "/offers/pending",
+    response_model=list[RiderPendingOfferResponse],
+)
+async def list_pending_offers(
+    current_user: CurrentUser,
+    session: Annotated[AsyncSession, Depends(get_session)],
+):
+    if current_user.role != Role.RIDER:
+        raise AppError(403, "FORBIDDEN", "Only riders can view offers")
 
+    result = await session.execute(
+        select(Rider).where(Rider.user_id == current_user.id)
+    )
+    rider = result.scalar_one_or_none()
 
+    if rider is None:
+        raise AppError(404, "RIDER_NOT_FOUND", "Rider not registered")
+
+    return await get_pending_rider_offers(session, rider.id)
 @router.post("/register", response_model=RiderResponse, status_code=201)
 async def register_rider(
     current_user: CurrentUser,
