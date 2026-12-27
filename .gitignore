@@ -41,3 +41,9 @@ Thumbs.db
 build/
 dist/
 *.egg-info/
+# Frontend dependencies and build
+frontend/node_modules/
+frontend/dist/
+# Frontend dependencies and build
+frontend/node_modules/
+frontend/dist/
