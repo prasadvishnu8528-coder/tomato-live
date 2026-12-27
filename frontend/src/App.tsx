@@ -78,9 +78,20 @@ function App() {
   if (!savedOrderId || !localStorage.getItem('tomato_token')) return
 
   api.get(`/orders/${savedOrderId}`)
-    .then((response) => {
+    .then(async (response) => {
       setOrder(response.data)
       setPage('order')
+      if (!savedPaymentId && response.data.status === 'pending_payment') {
+        try {
+          const paymentResponse = await api.post('/payments/initiate', {
+            order_id: Number(savedOrderId),
+          })
+          setPaymentId(paymentResponse.data.id)
+          localStorage.setItem('tomato_payment_id', String(paymentResponse.data.id))
+        } catch (err: any) {
+          setError(err.response?.data?.error?.message || 'Payment start nahi ho paaya. Retry karein.')
+        }
+      }
     })
     .catch((err) => console.error('Order restore failed:', err))
 }, [])
@@ -271,6 +282,22 @@ const visibleRestaurants = restaurants.filter(
     }
   }
 
+  async function startPayment() {
+    if (!order) return
+    setLoading(true)
+    setError('')
+    try {
+      const response = await api.post('/payments/initiate', { order_id: order.id })
+      setPaymentId(response.data.id)
+      localStorage.setItem('tomato_payment_id', String(response.data.id))
+      setMessage('Demo payment ready. Ab successful payment select karein.')
+    } catch (err: any) {
+      setError(err.response?.data?.error?.message || 'Payment start nahi ho paaya. Retry karein.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
   async function simulatePayment(outcome: 'succeeded' | 'failed') {
     if (!paymentId) return
     setLoading(true)
@@ -412,12 +439,20 @@ function goHome() {
               <div className="order-status"><span>Total</span><strong>{money(order.total_amount_paise)}</strong></div>
               <div className="order-status"><span>Delivery address</span><strong>{order.delivery_address}</strong></div>
 
-              {paymentId && order.status === 'pending_payment' && (
+              {order.status === 'pending_payment' && (
                 <div className="payment-box">
-                  <h3>Demo payment</h3>
-                  <p>This is a mock payment for testing. No real money will be charged.</p>
-                  <button className="primary-button full-button" disabled={loading} onClick={() => simulatePayment('succeeded')}>Simulate successful payment</button>
-                  <button className="secondary-button full-button" disabled={loading} onClick={() => simulatePayment('failed')}>Simulate failed payment</button>
+                  <h3>Complete your payment</h3>
+                  <p>Demo payment for testing. No real money will be charged.</p>
+                  {paymentId ? (
+                    <>
+                      <button className="primary-button full-button" disabled={loading} onClick={() => simulatePayment('succeeded')}>Simulate successful payment</button>
+                      <button className="secondary-button full-button" disabled={loading} onClick={() => simulatePayment('failed')}>Simulate failed payment</button>
+                    </>
+                  ) : (
+                    <button className="primary-button full-button" disabled={loading} onClick={startPayment}>
+                      {loading ? 'Please wait...' : 'Start payment'}
+                    </button>
+                  )}
                 </div>
               )}
 
