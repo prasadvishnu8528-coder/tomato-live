@@ -284,11 +284,15 @@ function goHome() {
 
         <div className="nav-actions">
           {token ? (
-            <button className="nav-button" onClick={() => setPage('restaurant')}><Utensils size={17} /> Restaurant</button>
-            <button className="nav-button" onClick={logout}><LogOut size={17} /> Logout</button>
+            <>
+              <button className="nav-button" onClick={() => setPage('restaurant')}><Utensils size={17} /> Restaurant</button>
+              <button className="nav-button" onClick={logout}><LogOut size={17} /> Logout</button>
+            </>
           ) : (
-            <button className="nav-button" onClick={() => setPage('restaurant')}><Utensils size={17} /> Restaurant</button>
-            <button className="nav-button" onClick={() => setShowAuth(true)}><LogIn size={17} /> Login</button>
+            <>
+              <button className="nav-button" onClick={() => setPage('restaurant')}><Utensils size={17} /> Restaurant</button>
+              <button className="nav-button" onClick={() => setShowAuth(true)}><LogIn size={17} /> Login</button>
+            </>
           )}
           <button className="cart-button" onClick={() => setShowCart(true)}>
             <ShoppingBag size={19} /> Cart <span>{cartCount}</span>
