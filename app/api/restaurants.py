@@ -9,6 +9,7 @@ from app.core.database import get_session
 from app.core.errors import AppError
 from app.models.enums import Role
 from app.models.restaurant import Restaurant
+from app.models.order import Order
 from app.schemas.restaurant import RestaurantCreate, RestaurantResponse
 from app.services.restaurant_service import create_restaurant
 
@@ -52,3 +53,29 @@ async def register_restaurant(
         payload=payload,
         owner=current_user,
     )
+
+@router.get("/restaurants/owner/orders")
+async def get_owner_orders(
+    current_user: CurrentUser,
+    session: Annotated[AsyncSession, Depends(get_session)],
+):
+    if current_user.role != Role.RESTAURANT:
+        raise AppError(403, "FORBIDDEN", "Only restaurant owners can view restaurant orders")
+
+    result = await session.execute(
+        select(Order, Restaurant.name)
+        .join(Restaurant, Restaurant.id == Order.restaurant_id)
+        .where(Restaurant.owner_id == current_user.id)
+        .order_by(Order.id.desc())
+    )
+    return [
+        {
+            "id": order.id,
+            "restaurant_id": order.restaurant_id,
+            "restaurant_name": restaurant_name,
+            "status": order.status,
+            "total_amount_paise": order.total_amount_paise,
+            "delivery_address": order.delivery_address,
+        }
+        for order, restaurant_name in result.all()
+    ]
