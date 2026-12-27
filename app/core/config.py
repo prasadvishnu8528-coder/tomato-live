@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,6 +18,25 @@ class Settings(BaseSettings):
     mock_payment_enabled: bool = True
     eval_hook_enabled: bool = False
     payment_webhook_secret: SecretStr = SecretStr("whsec_aiopen_r2_test")
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def normalize_database_url(cls, value):
+        if isinstance(value, str):
+            if value.startswith("postgres://"):
+                return value.replace("postgres://", "postgresql+asyncpg://", 1)
+            if value.startswith("postgresql://"):
+                return value.replace("postgresql://", "postgresql+asyncpg://", 1)
+            if value.startswith("postgresql+psycopg://"):
+                return value.replace("postgresql+psycopg://", "postgresql+asyncpg://", 1)
+        return value
+
+    @field_validator("redis_url", mode="before")
+    @classmethod
+    def normalize_redis_url(cls, value):
+        if isinstance(value, str) and value and "://" not in value:
+            return "redis://" + value
+        return value
     @model_validator(mode="after")
     def validate_production_settings(self):
         if self.environment == "production":
