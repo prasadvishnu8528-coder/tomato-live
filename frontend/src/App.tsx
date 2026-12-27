@@ -5,6 +5,7 @@ import {
   LogOut, ArrowLeft, Utensils, Clock, Package, X
 } from 'lucide-react'
 import './App.css'
+import RestaurantDashboard from './RestaurantDashboard'
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
@@ -64,7 +65,7 @@ function App() {
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
-  const [page, setPage] = useState<'home' | 'order'>('home')
+  const [page, setPage] = useState<'home' | 'order' | 'restaurant'>('home')
   const [tracking, setTracking] = useState<any>(null)
   useEffect(() => {
   const savedOrderId = localStorage.getItem('tomato_order_id')
@@ -283,8 +284,10 @@ function goHome() {
 
         <div className="nav-actions">
           {token ? (
+            <button className="nav-button" onClick={() => setPage('restaurant')}><Utensils size={17} /> Restaurant</button>
             <button className="nav-button" onClick={logout}><LogOut size={17} /> Logout</button>
           ) : (
+            <button className="nav-button" onClick={() => setPage('restaurant')}><Utensils size={17} /> Restaurant</button>
             <button className="nav-button" onClick={() => setShowAuth(true)}><LogIn size={17} /> Login</button>
           )}
           <button className="cart-button" onClick={() => setShowCart(true)}>
@@ -294,6 +297,7 @@ function goHome() {
       </header>
 
       <main>
+        {page === 'restaurant' && <RestaurantDashboard onBack={() => setPage('home')} />}
         {page === 'home' && (
           <>
             {!selectedRestaurant ? (
