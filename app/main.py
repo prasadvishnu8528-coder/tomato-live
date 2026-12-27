@@ -2,7 +2,7 @@
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi import FastAPI
 
 from app.api.auth import router as auth_router
@@ -74,6 +74,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             await engine.dispose()
 
 
+
 def create_app() -> FastAPI:
     install_token_redaction()
 
@@ -84,6 +85,16 @@ def create_app() -> FastAPI:
     )
 
     app.add_middleware(RedisRateLimitMiddleware)
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            "https://tomato-live-frontend-s1oa.onrender.com",
+        ],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
     register_error_handlers(app)
     app.include_router(health_router)
