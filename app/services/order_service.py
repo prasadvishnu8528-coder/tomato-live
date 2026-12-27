@@ -2,10 +2,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
-from app.models.enums import OrderStatus, Role
+from app.models.enums import OrderStatus, PaymentStatus, Role
 from app.models.menu_item import MenuItem
 from app.models.order import Order
 from app.models.order_item import OrderItem
+from app.models.payment import Payment
 from app.models.restaurant import Restaurant
 from app.models.rider import Rider
 from app.models.user import User
@@ -31,7 +32,15 @@ async def change_order_status(
 
         # 2. Verify permissions and ownership.
         if actor.role == Role.ADMIN:
-            pass
+            if (
+                order.status == OrderStatus.PENDING_PAYMENT
+                and new_status == OrderStatus.PLACED
+            ):
+                raise AppError(
+                    409,
+                    "PAYMENT_REQUIRED",
+                    "An order cannot be placed by admin without successful payment.",
+                )
 
         elif actor.role == Role.CUSTOMER:
             if order.customer_id != actor.id:
@@ -112,7 +121,21 @@ async def change_order_status(
                 "FORBIDDEN",
                 "You cannot update this order",
             )
+        # Prevent cancellation of paid orders until refunds are supported.
+        if new_status == OrderStatus.CANCELLED:
+            payment_result = await session.execute(
+                select(Payment.status).where(
+                    Payment.order_id == order.id,
+                    Payment.status == PaymentStatus.SUCCEEDED,
+                ).with_for_update()
+            )
 
+            if payment_result.scalar_one_or_none() is not None:
+                raise AppError(
+                    409,
+                    "REFUND_REQUIRED",
+                    "This order has a successful payment. Cancellation is blocked until a refund can be processed.",
+                )
         # 3. Validate the state machine.
         try:
             transition_order(order.status, new_status)

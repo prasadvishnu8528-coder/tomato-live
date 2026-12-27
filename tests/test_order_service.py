@@ -2,10 +2,11 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from sqlalchemy import select
 
 from app.core.errors import AppError
-from app.models import MenuItem, Order, Restaurant, Rider, User
-from app.models.enums import OrderStatus, Role
+from app.models import MenuItem, Order, Payment, Restaurant, Rider, User
+from app.models.enums import OrderStatus, PaymentStatus, Role
 from app.schemas.order import OrderCreate
 from app.services.order_service import change_order_status, create_order
 
@@ -906,24 +907,26 @@ async def test_customer_can_cancel_pending_order(app):
         assert updated_order.id == order.id
 
 
+
+
 @pytest.mark.asyncio
-async def test_admin_can_update_order_status(app):
+async def test_admin_cannot_place_unpaid_order(app):
     async with app.state.session_factory() as session:
         admin = User(
-            email="valid_admin@example.com",
-            full_name="Valid Admin",
+            email="admin.test@example.com",
+            full_name="Admin",
             password_hash="hashed_password",
             role=Role.ADMIN,
         )
         customer = User(
-            email="valid_admin_customer@example.com",
-            full_name="Valid Admin Customer",
+            email="customer.test@example.com",
+            full_name="Customer",
             password_hash="hashed_password",
             role=Role.CUSTOMER,
         )
         owner = User(
-            email="valid_admin_owner@example.com",
-            full_name="Valid Admin Owner",
+            email="owner.test@example.com",
+            full_name="Owner",
             password_hash="hashed_password",
             role=Role.RESTAURANT,
         )
@@ -932,12 +935,11 @@ async def test_admin_can_update_order_status(app):
         await session.flush()
 
         restaurant = Restaurant(
+            name="Test Restaurant",
             owner_id=owner.id,
-            name="Admin Test Restaurant",
-            address="Ghaziabad",
+            address="Test Address, Ghaziabad",
             latitude=28.6000,
             longitude=77.4000,
-            is_open=True,
         )
         session.add(restaurant)
         await session.flush()
@@ -952,17 +954,29 @@ async def test_admin_can_update_order_status(app):
             delivery_longitude=77.4000,
         )
         session.add(order)
+        await session.flush()
+
+        order_id = order.id
         await session.commit()
 
-        updated_order = await change_order_status(
-            session=session,
-            order_id=order.id,
-            new_status=OrderStatus.PLACED,
-            actor=admin,
-        )
+        with pytest.raises(AppError) as exc:
+            await change_order_status(
+                session=session,
+                order_id=order_id,
+                new_status=OrderStatus.PLACED,
+                actor=admin,
+            )
 
-        assert updated_order.status == OrderStatus.PLACED
-        assert updated_order.id == order.id
+        assert exc.value.status_code == 409
+        assert exc.value.code == "PAYMENT_REQUIRED"
+
+        result = await session.execute(
+            select(Order).where(Order.id == order_id)
+        )
+        saved_order = result.scalar_one()
+        assert saved_order.status == OrderStatus.PENDING_PAYMENT
+
+    assert order.status == OrderStatus.PENDING_PAYMENT
 
 
 @pytest.mark.asyncio
@@ -1312,3 +1326,68 @@ async def test_create_order_fails_when_restaurant_not_found(app):
 
         assert exc.value.status_code == 404
         assert exc.value.code == "RESTAURANT_NOT_FOUND"
+
+@pytest.mark.asyncio
+async def test_paid_order_cannot_be_cancelled_without_refund(app):
+    async with app.state.session_factory() as session:
+        customer = User(
+            email="paid_cancel_customer@example.com",
+            full_name="Paid Cancel Customer",
+            password_hash="hashed_password",
+            role=Role.CUSTOMER,
+        )
+        owner = User(
+            email="paid_cancel_owner@example.com",
+            full_name="Paid Cancel Owner",
+            password_hash="hashed_password",
+            role=Role.RESTAURANT,
+        )
+
+        session.add_all([customer, owner])
+        await session.flush()
+
+        restaurant = Restaurant(
+            owner_id=owner.id,
+            name="Paid Cancel Restaurant",
+            address="Ghaziabad",
+            latitude=28.6000,
+            longitude=77.4000,
+        )
+        session.add(restaurant)
+        await session.flush()
+
+        order = Order(
+            customer_id=customer.id,
+            restaurant_id=restaurant.id,
+            status=OrderStatus.PLACED,
+            total_amount_paise=50000,
+            delivery_address="Ghaziabad",
+            delivery_latitude=28.6000,
+            delivery_longitude=77.4000,
+        )
+        session.add(order)
+        await session.flush()
+
+        payment = Payment(
+            order_id=order.id,
+            provider="mock",
+            provider_payment_id="paid_cancel_test_001",
+            amount_paise=50000,
+            status=PaymentStatus.SUCCEEDED,
+        )
+        session.add(payment)
+        await session.commit()
+
+        with pytest.raises(AppError) as exc_info:
+            await change_order_status(
+                session=session,
+                order_id=order.id,
+                new_status=OrderStatus.CANCELLED,
+                actor=customer,
+            )
+
+        assert exc_info.value.status_code == 409
+        assert exc_info.value.code == "REFUND_REQUIRED"
+
+        await session.refresh(order)
+        assert order.status == OrderStatus.PLACED
