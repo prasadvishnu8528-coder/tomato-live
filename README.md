@@ -1,68 +1,82 @@
-# Tomato Live
+# 🍅 Tomato Live
 
-A backend foundation for a real-time food delivery platform built with **FastAPI, PostgreSQL, Redis, and Docker**.
+**Tomato Live** is a food ordering and delivery application built with FastAPI, React, PostgreSQL and Redis. It provides customer authentication, restaurant/menu browsing, order management, rider assignment and order tracking.
 
-Tomato Live supports customer authentication, restaurant and menu management, order processing, payment simulation, rider assignment, and order tracking.
+> **Project status:** Development / demo deployment. A real payment gateway, production monitoring and load validation are not yet implemented. Do not use this project to process real payments.
 
-## Tech Stack
+## Live Demo
 
-- **Backend:** Python, FastAPI
-- **Database:** PostgreSQL 16
-- **Cache & geolocation:** Redis 7
-- **ORM:** SQLAlchemy (async)
-- **Migrations:** Alembic
-- **Authentication:** JWT-based authentication and role-based access control
-- **Testing:** Pytest
-- **Containerization:** Docker and Docker Compose
+| Component | Link |
+|---|---|
+| Customer frontend | https://tomato-live-frontend-s1oa.onrender.com |
+| Backend API | https://tomato-live-api-t6ng.onrender.com |
+| Interactive API docs | https://tomato-live-api-t6ng.onrender.com/docs |
+| GitHub repository | https://github.com/prasadvishnu8528-coder/tomato-live |
+
+The live links are provided for demonstration. Availability depends on the current hosting deployment and service configuration.
+
+## Features
+
+- Customer registration and login
+- JWT authentication and role-based access control
+- Restaurant listing and menu APIs
+- Cart and order creation
+- Order status lifecycle and cancellation rules
+- Payment simulation for local development/testing
+- Production safeguards that prevent mock payments from being used as real payments
+- Idempotency support for order creation
+- Rider location updates and nearby-rider lookup using Redis GEO
+- Rider availability and capacity checks
+- Background rider-assignment worker
+- Order tracking endpoint
+- Structured API error responses
+- PostgreSQL schema migrations with Alembic
+- Automated tests
+
+## Technology Stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React, TypeScript, Vite |
+| Backend | Python, FastAPI |
+| Database | PostgreSQL |
+| ORM | SQLAlchemy (async) |
+| Migrations | Alembic |
+| Cache / geolocation | Redis |
+| Authentication | JWT, pwdlib |
+| API validation | Pydantic |
+| Testing | Pytest |
+| Containers | Docker, Docker Compose |
+| Hosting | Render |
 
 ## Architecture
 
-Tomato Live follows a modular backend architecture:
+- `frontend/` — React user interface
+- `app/api/` — FastAPI route handlers
+- `app/services/` — business logic
+- `app/models/` — database models
+- `app/schemas/` — request/response schemas
+- `app/core/` — configuration, authentication, database and Redis utilities
+- `app/workers/` — background worker processes
+- `alembic/` — database migrations
+- `tests/` — automated tests
+- `scripts/` — helper and database initialization scripts
 
-- `app/api` — HTTP routes and request handling
-- `app/services` — Business logic
-- `app/models` — Database models
-- `app/schemas` — Request and response validation
-- `app/core` — Configuration, security, database and shared infrastructure
-- `app/workers` — Background processing
-
-PostgreSQL is the primary source of truth. Redis supports rider geolocation and background processing.
-
-A separate rider assignment worker processes eligible orders asynchronously.
-
-## Implemented Features
-
-- Customer registration and login
-- JWT authentication
-- Role-based access control
-- Restaurant and menu APIs
-- Order creation and status management
-- Order cancellation rules
-- Payment simulation for development and testing
-- Payment security checks
-- Idempotent order creation
-- Rider location updates
-- Nearby rider assignment using Redis GEO
-- Rider availability and capacity checks
-- Background rider assignment worker
-- Order tracking endpoint
-- Health checks for API, database and Redis
-- Structured API error responses
-- Database migrations
-- Automated test suite
+PostgreSQL stores application data. Redis supports rider geolocation and related coordination. The rider-assignment worker processes eligible orders outside the customer-facing HTTP request.
 
 ## Order Lifecycle
 
 `pending_payment → placed → accepted → preparing → ready → picked_up → delivered`
 
-Cancellation is supported at eligible stages.
+Cancellation is permitted only at eligible stages according to the backend order rules.
 
-## Local Setup
+## Run Locally (Windows PowerShell)
 
-### Requirements
+### Prerequisites
 
-- Python 3.12+
-- Docker Desktop
+- Python 3.12
+- Node.js (for frontend development)
+- Docker Desktop with Docker Compose
 - Git
 
 ### 1. Clone the repository
@@ -72,123 +86,100 @@ git clone https://github.com/prasadvishnu8528-coder/tomato-live.git
 cd tomato-live
 ```
 
-### 2. Create virtual environment
+### 2. Configure the backend
 
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
+Copy-Item .env.example .env
 ```
 
-### 3. Configure environment
+Generate a strong JWT secret:
 
 ```powershell
-Copy-Item .env.example .env
 python -c "import secrets; print(secrets.token_urlsafe(48))"
-notepad .env
 ```
 
-Configure the generated JWT secret and database/Redis settings in `.env`.
+Add the generated value and the required database, Redis and application settings to `.env`. Use the variable names shown in `.env.example`. Never commit `.env` or share production credentials.
 
-For local development, use the Docker Compose host ports:
-
-- PostgreSQL: `localhost:5433`
-- Redis: `localhost:6379`
-- API: `localhost:8001`
-
-Use the variable names and format defined in `.env.example`.
-
-### 4. Start the complete application
+### 3. Start backend services
 
 ```powershell
 docker compose --profile app up --build -d
-```
-
-Check the containers:
-
-```powershell
 docker compose --profile app ps
 ```
 
-### 5. Verify the API
+The local Compose configuration maps the services to these host ports:
+
+- API: `http://localhost:8001`
+- PostgreSQL: `localhost:5433`
+- Redis: `localhost:6379`
+
+### 4. Open API documentation
+
+Open:
+
+```text
+http://localhost:8001/docs
+```
+
+Health check:
 
 ```powershell
 Invoke-RestMethod http://localhost:8001/health
 ```
 
-Open API documentation:
+### 5. Run the frontend
+
+Open a second PowerShell terminal:
 
 ```powershell
-Start-Process http://localhost:8001/docs
+cd frontend
+npm install
+npm run dev
 ```
+
+Use the frontend's configured API base URL for your local backend. If you set `VITE_API_BASE_URL`, point it to the local API URL and restart the Vite development server after changing the variable.
 
 ## Run Tests
 
-Activate the virtual environment and run:
+From the repository root, activate the virtual environment and run:
 
 ```powershell
 python -m pytest -v
 ```
 
-The test configuration uses a separate test database. Tests should never be pointed at production data.
+The test setup uses a separate test database. **Never point tests at the production database.**
 
-## Docker Commands
+Latest recorded project test run: **121 tests passed**, with **96% total coverage**. Results can change as the code evolves; run the test suite again against the current checkout to verify.
 
-Start the full stack:
+## Deployment Notes (Render)
 
-```powershell
-docker compose --profile app up -d
-```
+The backend requires correctly configured environment variables in the **tomato-live-api** service.
 
-View logs:
+- `DATABASE_URL`: use the PostgreSQL **Internal Database URL**. The application uses SQLAlchemy async with `asyncpg`; the URL must resolve to the `postgresql+asyncpg://` driver scheme.
+- `REDIS_URL`: use the Redis **Internal Redis URL**, beginning with `redis://` or `rediss://`.
+- `JWT_SECRET_KEY`: use a strong, unique secret.
+- `ENVIRONMENT`: set to `production` for production deployment.
+- `MOCK_PAYMENT_ENABLED`: keep disabled in production.
 
-```powershell
-docker compose --profile app logs -f
-```
+Do not paste credentials into README, source code, screenshots or public issues. Rotate any database or Redis credentials that have been exposed.
 
-View rider worker logs:
+The frontend service must be configured with the correct backend API base URL for the deployed API. After changing environment variables, redeploy the affected Render service and check its logs and health endpoint.
 
-```powershell
-docker compose logs -f rider-worker
-```
+## Important Limitations / Future Work
 
-Stop containers:
+- Integrate a real payment provider and verify payment webhooks.
+- Complete the rider offer/acceptance workflow.
+- Add continuous live updates using SSE or WebSockets where required.
+- Add production-grade monitoring, alerting and structured log aggregation.
+- Establish automated database backups and recovery procedures.
+- Perform security review and realistic load/stress testing.
+- Validate infrastructure and scaling before making any high-volume capacity claims.
 
-```powershell
-docker compose --profile app down
-```
-
-**Warning:** `docker compose down -v` also deletes Docker volumes, including local database data.
-
-## API Documentation
-
-FastAPI interactive documentation:
-
-`http://localhost:8001/docs`
-
-OpenAPI JSON:
-
-`http://localhost:8001/openapi.json`
-
-The API documentation is the source of truth for available endpoints and schemas.
-
-## Current Development Status
-
-The backend foundation, automated tests, Docker environment, and asynchronous rider assignment worker are implemented.
-
-The project is still under development. The following areas remain important before production deployment:
-
-- Real payment gateway integration and verified webhooks
-- Rider offer and acceptance workflow
-- Continuous real-time tracking using SSE or WebSockets
-- Production monitoring, logging and alerting
-- Database backup and recovery strategy
-- Deployment security and secrets management
-- Load and stress testing under realistic traffic
-- Production infrastructure and scaling validation
-
-**Note:** Passing automated tests does not by itself certify production readiness or a capacity of 50,000 orders per day.
+Automated tests and a successful demo deployment do not by themselves establish production readiness or prove support for 50,000 orders per day.
 
 ## License
 
-Add a license before distributing or reusing this project.
+No license has been added yet. All rights are reserved unless a license is added to this repository.
