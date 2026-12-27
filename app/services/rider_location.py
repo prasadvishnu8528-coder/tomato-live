@@ -5,7 +5,7 @@ from redis.asyncio import Redis
 RIDER_LOCATIONS_KEY = "riders:locations"
 RIDER_LOCATION_TIMESTAMPS_KEY = "riders:location_updated_at"
 
-LOCATION_MAX_AGE_SECONDS = 120
+LOCATION_MAX_AGE_SECONDS = 60
 
 
 async def update_rider_location(
