@@ -61,7 +61,6 @@ function App() {
   const [latitude, setLatitude] = useState('')
   const [longitude, setLongitude] = useState('')
   const [order, setOrder] = useState<Order | null>(null)
-  const [paymentId, setPaymentId] = useState<number | null>(null)
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -69,29 +68,12 @@ function App() {
   const [tracking, setTracking] = useState<any>(null)
   useEffect(() => {
   const savedOrderId = localStorage.getItem('tomato_order_id')
-  const savedPaymentId = localStorage.getItem('tomato_payment_id')
-
-  if (savedPaymentId) {
-    setPaymentId(Number(savedPaymentId))
-  }
-
   if (!savedOrderId || !localStorage.getItem('tomato_token')) return
 
   api.get(`/orders/${savedOrderId}`)
-    .then(async (response) => {
+    .then((response) => {
       setOrder(response.data)
       setPage('order')
-      if (!savedPaymentId && response.data.status === 'pending_payment') {
-        try {
-          const paymentResponse = await api.post('/payments/initiate', {
-            order_id: Number(savedOrderId),
-          })
-          setPaymentId(paymentResponse.data.id)
-          localStorage.setItem('tomato_payment_id', String(paymentResponse.data.id))
-        } catch (err: any) {
-          setError(err.response?.data?.error?.message || 'Payment start nahi ho paaya. Retry karein.')
-        }
-      }
     })
     .catch((err) => console.error('Order restore failed:', err))
 }, [])
@@ -269,12 +251,7 @@ const visibleRestaurants = restaurants.filter(
       setPage('order')
       setTracking(null)
 
-      const paymentResponse = await api.post('/payments/initiate', {
-        order_id: newOrder.id,
-      })
-      setPaymentId(paymentResponse.data.id)
-      localStorage.setItem('tomato_payment_id', String(paymentResponse.data.id))
-      setMessage('Order create ho gaya. Ab demo payment select karein.')
+      setMessage('Order successfully placed. Online payment is currently unavailable in this demo deployment.')
     } catch (err: any) {
       setError(err.response?.data?.error?.message || 'Order create nahi ho paaya.')
     } finally {
@@ -282,46 +259,9 @@ const visibleRestaurants = restaurants.filter(
     }
   }
 
-  async function startPayment() {
-    if (!order) return
-    setLoading(true)
-    setError('')
-    try {
-      const response = await api.post('/payments/initiate', { order_id: order.id })
-      setPaymentId(response.data.id)
-      localStorage.setItem('tomato_payment_id', String(response.data.id))
-      setMessage('Demo payment ready. Ab successful payment select karein.')
-    } catch (err: any) {
-      setError(err.response?.data?.error?.message || 'Payment start nahi ho paaya. Retry karein.')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  async function simulatePayment(outcome: 'succeeded' | 'failed') {
-    if (!paymentId) return
-    setLoading(true)
-    setError('')
-    try {
-      await api.post(`/payments/${paymentId}/simulate`, { outcome })
-      if (outcome === 'succeeded') {
-        setMessage('Demo payment successful! Order status refresh ho raha hai.')
-      } else {
-        setMessage('Demo payment failed. Naya order banane se pehle status check karein.')
-      }
-      const response = await api.get(`/orders/${order?.id}`)
-      setOrder(response.data)
-    } catch (err: any) {
-      setError(err.response?.data?.error?.message || 'Payment simulation failed.')
-    } finally {
-      setLoading(false)
-    }
-  }
 function goHome() {
   localStorage.removeItem('tomato_order_id')
-  localStorage.removeItem('tomato_payment_id')
   setOrder(null)
-  setPaymentId(null)
   setTracking(null)
   setPage('home')
   setSelectedRestaurant(null)
@@ -441,18 +381,8 @@ function goHome() {
 
               {order.status === 'pending_payment' && (
                 <div className="payment-box">
-                  <h3>Complete your payment</h3>
-                  <p>Demo payment for testing. No real money will be charged.</p>
-                  {paymentId ? (
-                    <>
-                      <button className="primary-button full-button" disabled={loading} onClick={() => simulatePayment('succeeded')}>Simulate successful payment</button>
-                      <button className="secondary-button full-button" disabled={loading} onClick={() => simulatePayment('failed')}>Simulate failed payment</button>
-                    </>
-                  ) : (
-                    <button className="primary-button full-button" disabled={loading} onClick={startPayment}>
-                      {loading ? 'Please wait...' : 'Start payment'}
-                    </button>
-                  )}
+                  <h3>Payment unavailable</h3>
+                  <p>Online payment is not configured in this demo deployment. No money has been charged. Please contact the project team for payment assistance.</p>
                 </div>
               )}
 
