@@ -12,6 +12,14 @@
 | Backend API | https://tomato-live-api-t6ng.onrender.com |
 | Interactive API docs | https://tomato-live-api-t6ng.onrender.com/docs |
 | GitHub repository | https://github.com/prasadvishnu8528-coder/tomato-live |
+## Restaurant Dashboard Demo Login
+
+Use the following credentials to access the restaurant dashboard:
+
+- **Email:** mcdonalds.owner@example.com
+- **Password:** vishnu@12345
+
+**Dashboard:** https://tomato-live-frontend-s1oa.onrender.com/
 
 The live links are provided for demonstration. Availability depends on the current hosting deployment and service configuration.
 
