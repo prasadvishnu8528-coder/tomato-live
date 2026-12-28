@@ -285,16 +285,41 @@ main { min-height: 70vh; }
 .menu-info p { margin: 0 0 8px; font-size: 12px; color: var(--muted); }
 .menu-info strong { font-size: 14px; }
 .add-button {
-  border: 1px solid #f3c2b9;
-  color: var(--red);
-  background: #fff7f4;
-  padding: 9px 12px;
-  border-radius: 9px;
-  display: flex;
+  position: relative;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 0;
+  color: #fff;
+  background: linear-gradient(135deg, #ff765d 0%, #ed503b 55%, #d9362c 100%);
+  padding: 11px 15px;
+  border-radius: 11px;
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  gap: 7px;
+  font-size: 13px;
   font-weight: 800;
+  letter-spacing: .1px;
+  box-shadow: 0 5px 13px #ed503b35, inset 0 1px 0 #ffffff45;
+  transition: transform .18s ease, box-shadow .18s ease, filter .18s ease;
 }
+.add-button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 20%, #ffffff38 48%, transparent 72%);
+  transform: translateX(-130%);
+  transition: transform .55s ease;
+}
+.add-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px #ed503b50, inset 0 1px 0 #ffffff55;
+  filter: saturate(1.12);
+}
+.add-button:hover::before { transform: translateX(130%); }
+.add-button:active { transform: translateY(0) scale(.97); }
+.add-button svg, .add-button span { position: relative; z-index: 1; }
+.add-button:focus-visible { outline: 3px solid #ed503b55; outline-offset: 3px; }
 
 .order-section { max-width: 700px; margin: 0 auto; padding: 40px 20px 80px; }
 .order-card {
@@ -562,4 +587,19 @@ footer small { color: #8d8c84; font-size: 11px; }
   .theme-control span { display:none; }
   .theme-control select { max-width:82px; padding:8px 5px; }
   .rd-heading-actions { width:100%; justify-content:space-between; }
+}
+
+
+/* More inviting cart action */
+.cart-button {
+  box-shadow: 0 5px 14px #24251f24;
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+.cart-button:hover { transform: translateY(-2px); box-shadow: 0 8px 18px #24251f35; }
+.cart-button span { box-shadow: 0 0 0 2px var(--dark); }
+.menu-card { transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
+.menu-card:hover { transform: translateY(-3px); box-shadow: 0 12px 28px #392a1712; border-color: #f3c2b9; }
+@media (max-width: 560px) {
+  .add-button { padding: 10px 12px; }
+  .add-button span { font-size: 12px; }
 }
