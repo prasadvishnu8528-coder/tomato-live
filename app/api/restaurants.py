@@ -31,6 +31,20 @@ async def get_restaurants(
     return list(result.scalars().all())
 
 
+@router.get("/restaurants/owner", response_model=list[RestaurantResponse])
+async def get_owner_restaurants(
+    current_user: CurrentUser,
+    session: Annotated[AsyncSession, Depends(get_session)],
+):
+    if current_user.role not in {Role.RESTAURANT, Role.ADMIN}:
+        raise AppError(403, "FORBIDDEN", "Only restaurant owners can view these restaurants")
+    query = select(Restaurant).order_by(Restaurant.id)
+    if current_user.role != Role.ADMIN:
+        query = query.where(Restaurant.owner_id == current_user.id)
+    result = await session.execute(query)
+    return list(result.scalars().all())
+
+
 @router.post(
     "/restaurants",
     response_model=RestaurantResponse,
@@ -53,6 +67,7 @@ async def register_restaurant(
         payload=payload,
         owner=current_user,
     )
+
 
 @router.get("/restaurants/owner/orders")
 async def get_owner_orders(
