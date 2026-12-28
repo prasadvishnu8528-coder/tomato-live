@@ -29,6 +29,7 @@ type MenuItem = {
   description?: string | null
   price_paise: number
   is_available: boolean
+  photo_url?: string | null
 }
 
 const nextStatus: Record<string, string> = {
@@ -47,6 +48,8 @@ export default function RestaurantDashboard({ onBack }: { onBack: () => void }) 
   const [itemName, setItemName] = useState('')
   const [itemDescription, setItemDescription] = useState('')
   const [itemPrice, setItemPrice] = useState('')
+  const [photoFile, setPhotoFile] = useState<File | null>(null)
+  const [photoPreview, setPhotoPreview] = useState('')
   const [editingId, setEditingId] = useState<number | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -99,6 +102,8 @@ export default function RestaurantDashboard({ onBack }: { onBack: () => void }) 
     setItemName('')
     setItemDescription('')
     setItemPrice('')
+    setPhotoFile(null)
+    setPhotoPreview('')
   }
 
   async function saveMenuItem(e: React.FormEvent) {
@@ -116,6 +121,7 @@ export default function RestaurantDashboard({ onBack }: { onBack: () => void }) 
     setError('')
     setMessage('')
     try {
+      let savedItemId = editingId
       if (editingId !== null) {
         await api.patch(`/menu/${editingId}`, {
           name: itemName.trim(),
@@ -124,13 +130,19 @@ export default function RestaurantDashboard({ onBack }: { onBack: () => void }) 
         })
         setMessage('Menu item updated.')
       } else {
-        await api.post('/menu', {
+        const created = await api.post('/menu', {
           restaurant_id: Number(selectedRestaurantId),
           name: itemName.trim(),
           description: itemDescription.trim() || null,
           price_paise: Math.round(price * 100),
         })
+        savedItemId = created.data.id
         setMessage('New menu item added.')
+      }
+      if (photoFile && savedItemId !== null) {
+        const formData = new FormData()
+        formData.append('photo', photoFile)
+        await api.post(`/menu/${savedItemId}/photo`, formData)
       }
       resetItemForm()
       const response = await api.get('/restaurants/owner/menu')
@@ -148,6 +160,8 @@ export default function RestaurantDashboard({ onBack }: { onBack: () => void }) 
     setItemName(item.name)
     setItemDescription(item.description || '')
     setItemPrice((item.price_paise / 100).toFixed(2))
+    setPhotoFile(null)
+    setPhotoPreview('')
     setError('')
     setMessage('')
   }
@@ -252,6 +266,14 @@ export default function RestaurantDashboard({ onBack }: { onBack: () => void }) 
               <h3>{editingId === null ? 'Add a new food item' : 'Edit food item'}</h3>
               <input placeholder="Food name (e.g. Paneer Butter Masala)" value={itemName} onChange={(e) => setItemName(e.target.value)} minLength={2} maxLength={160} required />
               <textarea placeholder="Description (optional)" value={itemDescription} onChange={(e) => setItemDescription(e.target.value)} maxLength={500} rows={2} />
+              <label className="rd-photo-label">Food photo (JPG, PNG, WebP · max 5 MB)
+                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => {
+                  const file = e.target.files?.[0] || null
+                  setPhotoFile(file)
+                  setPhotoPreview(file ? URL.createObjectURL(file) : '')
+                }} />
+              </label>
+              {photoPreview && <img className="rd-photo-preview" src={photoPreview} alt="Selected food preview" />}
               <input type="number" placeholder="Price in ₹" value={itemPrice} onChange={(e) => setItemPrice(e.target.value)} min="0.01" step="0.01" required />
               <div className="rd-form-actions">
                 <button type="submit" disabled={loading || !selectedRestaurantId}><Plus size={16} /> {loading ? 'Saving…' : editingId === null ? 'Add menu item' : 'Save changes'}</button>
@@ -262,6 +284,7 @@ export default function RestaurantDashboard({ onBack }: { onBack: () => void }) 
             <div className="rd-menu-list">
               {visibleMenu.map((item) => (
                 <article className="rd-menu-item" key={item.id}>
+                  {item.photo_url && <img className="rd-menu-thumb" src={`${import.meta.env.VITE_API_BASE_URL || ''}${item.photo_url}`} alt={item.name} />}
                   <div className="rd-menu-item-info">
                     <strong>{item.name}</strong>
                     <span>{item.description || 'No description'}</span>
