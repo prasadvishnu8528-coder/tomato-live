@@ -7,6 +7,8 @@ import {
 import './App.css'
 import RestaurantDashboard from './RestaurantDashboard'
 
+const photoSrc = (path: string) => `${(import.meta.env.VITE_API_BASE_URL || '').replace(/\\/api\\/?$/, '')}${path}`
+
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
 })
@@ -354,7 +356,7 @@ function goHome() {
                 <div className="menu-grid">
                   {menu.filter((item) => item.is_available).map((item) => (
                     <article className="menu-card" key={item.id}>
-                      {item.photo_url ? <img className="menu-photo" src={`${import.meta.env.VITE_API_BASE_URL || ''}${item.photo_url}`} alt={item.name} loading="lazy" /> : <div className="menu-emoji">🍽️</div>}
+                      {item.photo_url ? <img className="menu-photo" src={photoSrc(item.photo_url)} alt={item.name} loading="lazy" /> : <div className="menu-emoji">🍽️</div>}
                       <div className="menu-info">
                         <h3>{item.name}</h3>
                         <p>{item.description || 'Freshly prepared and delicious.'}</p>
