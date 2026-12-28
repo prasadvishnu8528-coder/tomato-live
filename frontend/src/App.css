@@ -490,3 +490,4 @@ footer small { color: #8d8c84; font-size: 11px; }
   .order-card h1 { font-size: 32px; }
   .modal { padding: 27px 22px; }
 }
+.menu-photo{width:65px;height:65px;flex-shrink:0;object-fit:cover;border-radius:12px;background:#fff1e5}
