@@ -57,6 +57,8 @@ export default function RestaurantDashboard({ onBack }: { onBack: () => void }) 
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [loggedIn, setLoggedIn] = useState(false)
+  const [ownerTheme, setOwnerTheme] = useState(() => localStorage.getItem('tomato_owner_theme') || 'light')
+  useEffect(() => { localStorage.setItem('tomato_owner_theme', ownerTheme) }, [ownerTheme])
 
   async function loadDashboard() {
     setLoading(true)
@@ -224,7 +226,7 @@ export default function RestaurantDashboard({ onBack }: { onBack: () => void }) 
   const visibleMenu = menu.filter((item) => item.restaurant_id === Number(selectedRestaurantId))
 
   return (
-    <section className="restaurant-dashboard">
+    <section className="restaurant-dashboard" data-theme={ownerTheme}>
       <button className="back-button" onClick={onBack}><ArrowLeft size={17} /> Back to customer app</button>
       <div className="rd-heading">
         <div>
@@ -232,7 +234,7 @@ export default function RestaurantDashboard({ onBack }: { onBack: () => void }) 
           <h1><Store size={27} /> Restaurant dashboard</h1>
           <p>Manage your menu and incoming orders</p>
         </div>
-        <button className="rd-refresh" onClick={loadDashboard} disabled={loading}><RefreshCw size={16} /> Refresh</button>
+        <div className="rd-heading-actions"><label className="rd-theme-control">Theme<select value={ownerTheme} onChange={(e) => setOwnerTheme(e.target.value)}><option value="light">Light</option><option value="dark">Dark</option><option value="warm">Warm</option></select></label><button className="rd-refresh" onClick={loadDashboard} disabled={loading}><RefreshCw size={16} /> Refresh</button></div>
       </div>
 
       {!loggedIn && (
