@@ -8,6 +8,13 @@ class MenuItemCreate(BaseModel):
     price_paise: int = Field(gt=0)
 
 
+class MenuItemUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=160)
+    description: str | None = Field(default=None, max_length=500)
+    price_paise: int | None = Field(default=None, gt=0)
+    is_available: bool | None = None
+
+
 class MenuItemResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
