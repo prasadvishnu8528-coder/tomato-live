@@ -39,3 +39,8 @@
 .rd-order p{color:#777;font-size:14px}
 .rd-empty{padding:20px;background:#fff8f2;border-radius:12px;color:#777}
 @media(max-width:600px){.rd-heading{align-items:flex-start;flex-direction:column}.rd-heading h1{font-size:27px}.rd-menu-item{align-items:flex-start;flex-direction:column}.rd-item-actions{width:100%}.rd-item-actions button{flex:1}}
+
+.rd-photo-label{display:grid;gap:8px;color:#686862;font-size:13px;font-weight:600}
+.rd-photo-label input{padding:9px;background:#fff}
+.rd-photo-preview{width:150px;height:115px;object-fit:cover;border-radius:10px;border:1px solid #eee2d9}
+.rd-menu-thumb{width:92px;height:82px;object-fit:cover;border-radius:10px;flex-shrink:0}
