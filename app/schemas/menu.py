@@ -24,3 +24,4 @@ class MenuItemResponse(BaseModel):
     description: str | None
     price_paise: int
     is_available: bool
+    photo_url: str | None
