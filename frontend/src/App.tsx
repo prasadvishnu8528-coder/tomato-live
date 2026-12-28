@@ -70,6 +70,8 @@ function App() {
   const [error, setError] = useState('')
   const [page, setPage] = useState<'home' | 'order' | 'restaurant'>('home')
   const [tracking, setTracking] = useState<any>(null)
+  const [customerTheme, setCustomerTheme] = useState(() => localStorage.getItem('tomato_customer_theme') || 'light')
+  useEffect(() => { localStorage.setItem('tomato_customer_theme', customerTheme) }, [customerTheme])
   useEffect(() => {
   const savedOrderId = localStorage.getItem('tomato_order_id')
   if (!savedOrderId || !localStorage.getItem('tomato_token')) return
@@ -278,7 +280,7 @@ function goHome() {
 
 
   return (
-    <div className="app">
+    <div className="app" data-theme={customerTheme}>
       <header className="navbar">
         <button className="brand" onClick={goHome}>
           <span className="brand-icon"><Utensils size={22} /></span>
@@ -286,6 +288,7 @@ function goHome() {
         </button>
 
         <div className="nav-actions">
+          <label className="theme-control" aria-label="Customer theme"><span>Theme</span><select value={customerTheme} onChange={(e) => setCustomerTheme(e.target.value)}><option value="light">Light</option><option value="dark">Dark</option><option value="warm">Warm</option></select></label>
           <button className="nav-button" onClick={() => setPage('restaurant')}><Utensils size={17} /> Restaurant</button>
           {token ? (
             <button className="nav-button" onClick={logout}><LogOut size={17} /> Logout</button>
