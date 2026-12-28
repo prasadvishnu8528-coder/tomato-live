@@ -6,6 +6,8 @@ import {
 } from 'lucide-react'
 import './RestaurantDashboard.css'
 
+const photoSrc = (path: string) => `${(import.meta.env.VITE_API_BASE_URL || '').replace(/\\/api\\/?$/, '')}${path}`
+
 const api = axios.create({ baseURL: import.meta.env.VITE_API_BASE_URL || '/api' })
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('tomato_token')
@@ -284,7 +286,7 @@ export default function RestaurantDashboard({ onBack }: { onBack: () => void }) 
             <div className="rd-menu-list">
               {visibleMenu.map((item) => (
                 <article className="rd-menu-item" key={item.id}>
-                  {item.photo_url && <img className="rd-menu-thumb" src={`${import.meta.env.VITE_API_BASE_URL || ''}${item.photo_url}`} alt={item.name} />}
+                  {item.photo_url && <img className="rd-menu-thumb" src={photoSrc(item.photo_url)} alt={item.name} />}
                   <div className="rd-menu-item-info">
                     <strong>{item.name}</strong>
                     <span>{item.description || 'No description'}</span>
