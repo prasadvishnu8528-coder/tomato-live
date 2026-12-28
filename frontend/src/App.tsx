@@ -7,7 +7,7 @@ import {
 import './App.css'
 import RestaurantDashboard from './RestaurantDashboard'
 
-const photoSrc = (path: string) => `${(import.meta.env.VITE_API_BASE_URL || '').replace(/\\/api\\/?$/, '')}${path}`
+const photoSrc = (path: string) => `${(import.meta.env.VITE_API_BASE_URL || '').replace(/\/api\/?$/, '')}${path}`
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
