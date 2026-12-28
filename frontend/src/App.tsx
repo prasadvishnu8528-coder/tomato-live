@@ -31,6 +31,7 @@ type MenuItem = {
   description?: string
   price_paise: number
   is_available: boolean
+  photo_url?: string | null
 }
 
 type CartItem = MenuItem & { quantity: number }
@@ -353,7 +354,7 @@ function goHome() {
                 <div className="menu-grid">
                   {menu.filter((item) => item.is_available).map((item) => (
                     <article className="menu-card" key={item.id}>
-                      <div className="menu-emoji">🍽️</div>
+                      {item.photo_url ? <img className="menu-photo" src={`${import.meta.env.VITE_API_BASE_URL || ''}${item.photo_url}`} alt={item.name} loading="lazy" /> : <div className="menu-emoji">🍽️</div>}
                       <div className="menu-info">
                         <h3>{item.name}</h3>
                         <p>{item.description || 'Freshly prepared and delicious.'}</p>
