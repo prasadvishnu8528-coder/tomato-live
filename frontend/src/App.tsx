@@ -365,7 +365,7 @@ function goHome() {
                         <p>{item.description || 'Freshly prepared and delicious.'}</p>
                         <strong>{money(item.price_paise)}</strong>
                       </div>
-                      <button className="add-button" onClick={() => addToCart(item)}><Plus size={17} /> Add</button>
+                      <button className="add-button" onClick={() => addToCart(item)}><ShoppingBag size={16} /> <span>Add to cart</span></button>
                     </article>
                   ))}
                 </div>
