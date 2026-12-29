@@ -232,7 +232,7 @@ export default function RestaurantDashboard({ onBack }: { onBack: () => void }) 
   }
 
   useEffect(() => {
-    if (localStorage.getItem('tomato_token')) loadDashboard()
+    if (localStorage.getItem('tomato_owner_token')) loadDashboard()
   }, [])
 
   const visibleMenu = menu.filter((item) => item.restaurant_id === Number(selectedRestaurantId))
