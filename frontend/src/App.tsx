@@ -15,7 +15,7 @@ const api = axios.create({
 
 api.interceptors.request.use((config) => {
   // Customer APIs must never receive the restaurant owner's token.
-  const token = localStorage.getItem('tomato_customer_token') || localStorage.getItem('tomato_token')
+  const token = localStorage.getItem('tomato_customer_token')
   if (token) config.headers.Authorization = `Bearer ${token}`
   else if (config.headers) delete config.headers.Authorization
   return config
@@ -56,7 +56,7 @@ function App() {
   const [selectedRestaurant, setSelectedRestaurant] = useState<Restaurant | null>(null)
   const [menu, setMenu] = useState<MenuItem[]>([])
   const [cart, setCart] = useState<CartItem[]>([])
-  const [token, setToken] = useState(localStorage.getItem('tomato_token') || '')
+  const [token, setToken] = useState(localStorage.getItem('tomato_customer_token') || '')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [fullName, setFullName] = useState('')
@@ -76,7 +76,7 @@ function App() {
   useEffect(() => { localStorage.setItem('tomato_customer_theme', customerTheme) }, [customerTheme])
   useEffect(() => {
   const savedOrderId = localStorage.getItem('tomato_order_id')
-  if (!savedOrderId || !localStorage.getItem('tomato_token')) return
+  if (!savedOrderId || !localStorage.getItem('tomato_customer_token')) return
 
   api.get(`/orders/${savedOrderId}`)
     .then((response) => {
@@ -157,7 +157,6 @@ function App() {
       const response = await api.post('/auth/login', { email, password })
       const newToken = response.data.access_token
       localStorage.setItem('tomato_customer_token', newToken)
-      localStorage.setItem('tomato_token', newToken)
       setToken(newToken)
       setShowAuth(false)
       setMessage('Login successful!')
@@ -262,7 +261,15 @@ const visibleRestaurants = restaurants.filter(
 
       setMessage('Order successfully placed. Online payment is currently unavailable in this demo deployment.')
     } catch (err: any) {
-      setError(err.response?.data?.error?.message || 'Order create nahi ho paaya.')
+      if (err.response?.status === 401) {
+        localStorage.removeItem('tomato_customer_token')
+        setToken('')
+        setShowCart(false)
+        setShowAuth(true)
+        setError('Session expire ho gaya. Customer account se dobara login karein; cart mein items safe rahenge.')
+      } else {
+        setError(err.response?.data?.error?.message || 'Order create nahi ho paaya.')
+      }
     } finally {
       setLoading(false)
     }
@@ -277,7 +284,6 @@ function goHome() {
 }
   function logout() {
     localStorage.removeItem('tomato_customer_token')
-    localStorage.removeItem('tomato_token')
     setToken('')
     setMessage('Logged out.')
   }
