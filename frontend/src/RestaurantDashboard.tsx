@@ -11,7 +11,7 @@ const photoSrc = (path: string) => `${(import.meta.env.VITE_API_BASE_URL || '').
 const api = axios.create({ baseURL: import.meta.env.VITE_API_BASE_URL || '/api' })
 api.interceptors.request.use((config) => {
   // Keep restaurant-owner auth separate from the customer's session.
-  const token = localStorage.getItem('tomato_owner_token') || localStorage.getItem('tomato_token')
+  const token = localStorage.getItem('tomato_owner_token')
   if (token) {
     config.headers = config.headers || {}
     config.headers.Authorization = `Bearer ${token}`
@@ -84,7 +84,6 @@ export default function RestaurantDashboard({ onBack }: { onBack: () => void }) 
       setLoggedIn(false)
       if (e.response?.status === 401) {
         localStorage.removeItem('tomato_owner_token')
-        localStorage.removeItem('tomato_token')
       }
       setError(e.response?.data?.error?.message || e.message || 'Dashboard load nahi hua. Restaurant owner account se login karein.')
     } finally {
@@ -105,7 +104,6 @@ export default function RestaurantDashboard({ onBack }: { onBack: () => void }) 
       // Store the owner token independently so an old customer token cannot
       // accidentally be sent to protected restaurant menu endpoints.
       localStorage.setItem('tomato_owner_token', accessToken)
-      localStorage.setItem('tomato_token', accessToken)
       setPassword('')
       await loadDashboard()
     } catch (e: any) {
