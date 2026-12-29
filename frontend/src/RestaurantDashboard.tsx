@@ -10,8 +10,14 @@ const photoSrc = (path: string) => `${(import.meta.env.VITE_API_BASE_URL || '').
 
 const api = axios.create({ baseURL: import.meta.env.VITE_API_BASE_URL || '/api' })
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('tomato_token')
-  if (token) config.headers.Authorization = `Bearer ${token}`
+  // Keep restaurant-owner auth separate from the customer's session.
+  const token = localStorage.getItem('tomato_owner_token') || localStorage.getItem('tomato_token')
+  if (token) {
+    config.headers = config.headers || {}
+    config.headers.Authorization = `Bearer ${token}`
+  } else {
+    delete config.headers?.Authorization
+  }
   return config
 })
 
@@ -76,7 +82,11 @@ export default function RestaurantDashboard({ onBack }: { onBack: () => void }) 
       setLoggedIn(true)
     } catch (e: any) {
       setLoggedIn(false)
-      setError(e.response?.data?.error?.message || 'Dashboard load nahi hua. Restaurant owner account se login karein.')
+      if (e.response?.status === 401) {
+        localStorage.removeItem('tomato_owner_token')
+        localStorage.removeItem('tomato_token')
+      }
+      setError(e.response?.data?.error?.message || e.message || 'Dashboard load nahi hua. Restaurant owner account se login karein.')
     } finally {
       setLoading(false)
     }
@@ -87,11 +97,15 @@ export default function RestaurantDashboard({ onBack }: { onBack: () => void }) 
     setLoading(true)
     setError('')
     try {
-      const response = await axios.post(
-        `${import.meta.env.VITE_API_BASE_URL || '/api'}/auth/login`,
-        { email, password },
-      )
-      localStorage.setItem('tomato_token', response.data.access_token)
+      const response = await api.post('/auth/login', { email, password })
+      const accessToken = response.data?.access_token
+      if (typeof accessToken !== 'string' || !accessToken.trim()) {
+        throw new Error('Login response did not contain an access token.')
+      }
+      // Store the owner token independently so an old customer token cannot
+      // accidentally be sent to protected restaurant menu endpoints.
+      localStorage.setItem('tomato_owner_token', accessToken)
+      localStorage.setItem('tomato_token', accessToken)
       setPassword('')
       await loadDashboard()
     } catch (e: any) {
