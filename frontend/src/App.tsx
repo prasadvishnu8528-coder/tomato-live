@@ -14,8 +14,10 @@ const api = axios.create({
 })
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('tomato_token')
+  // Customer APIs must never receive the restaurant owner's token.
+  const token = localStorage.getItem('tomato_customer_token') || localStorage.getItem('tomato_token')
   if (token) config.headers.Authorization = `Bearer ${token}`
+  else if (config.headers) delete config.headers.Authorization
   return config
 })
 
@@ -154,6 +156,7 @@ function App() {
 
       const response = await api.post('/auth/login', { email, password })
       const newToken = response.data.access_token
+      localStorage.setItem('tomato_customer_token', newToken)
       localStorage.setItem('tomato_token', newToken)
       setToken(newToken)
       setShowAuth(false)
@@ -273,6 +276,7 @@ function goHome() {
   setSelectedRestaurant(null)
 }
   function logout() {
+    localStorage.removeItem('tomato_customer_token')
     localStorage.removeItem('tomato_token')
     setToken('')
     setMessage('Logged out.')
